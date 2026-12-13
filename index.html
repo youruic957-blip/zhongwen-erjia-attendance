@@ -123,13 +123,13 @@ function localInputToIso(v){ // datetime-local 值（本地時間）-> ISO
 }
 /* 有效開放：手動開放，或現在落在排程區間 [checkinStart, checkinEnd] 內（與後端 isOpen_ 相同） */
 function isOpenEff(s){
-  if(s.openForCheckin)return true;
   var t=Date.now();
   var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
   var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  if(!isNaN(end)&&t>end)return false;
+  if(s.openForCheckin)return true;
   if(isNaN(start)&&isNaN(end))return false;
   if(!isNaN(start)&&t<start)return false;
-  if(!isNaN(end)&&t>end)return false;
   return true;
 }
 function checkinStatusText(s){
@@ -172,6 +172,7 @@ function init(){
     if(role==='admin'){state=res.state;document.getElementById('tabs').classList.remove('hidden');
       document.getElementById('headSub').textContent='管理員模式';render();}
     else{openSession=res.openSession;upcomingSession=res.upcomingSession||null;
+      if(openSession&&openSession.checkinEnd&&Date.parse(openSession.checkinEnd)<=Date.now())openSession=null;
       document.getElementById('headSub').textContent='同學簽到';renderCheckin();}
   }).catch(function(){renderGate('連不上後端，請確認連結是否完整。');});
 }

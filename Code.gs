@@ -115,13 +115,13 @@ function formatDateTime_(v) {
  * 都空 = 只看手動。解析失敗視為未設定。
  */
 function isOpen_(s, now) {
-  if (s.openForCheckin) return true;
   var t = (now || new Date()).getTime();
   var start = s.checkinStart ? Date.parse(s.checkinStart) : NaN;
   var end = s.checkinEnd ? Date.parse(s.checkinEnd) : NaN;
+  if (!isNaN(end) && t > end) return false; // 停止時間到，強制停止（手動開放也不例外）
+  if (s.openForCheckin) return true;
   if (isNaN(start) && isNaN(end)) return false;
   if (!isNaN(start) && t < start) return false;
-  if (!isNaN(end) && t > end) return false;
   return true;
 }
 
@@ -302,12 +302,16 @@ function adminAction_(ss, action, body) {
       return {};
     }
     case 'setOpenSession': {
-      // 手動開/關。關閉時同時清除該場排程，避免排程又自動開；開啟時不動排程欄位。
+      // 手動開/關。關閉時同時清除該場排程，避免排程又自動開；
+      // 開啟時若停止時間已過，清除停止時間，否則會被強制停止擋下。
       sessions = readTable_(ss, 'sessions').map(normalizeSession_);
       sessions.forEach(function (x) {
         var target = x.id === String(body.sessionId);
         x.openForCheckin = !!body.open && target;
         if (target && !body.open) { x.checkinStart = ''; x.checkinEnd = ''; }
+        if (target && body.open && x.checkinEnd && Date.parse(x.checkinEnd) <= Date.now()) {
+          x.checkinStart = ''; x.checkinEnd = '';
+        }
       });
       writeTable_(ss, 'sessions', sessions);
       return {};
