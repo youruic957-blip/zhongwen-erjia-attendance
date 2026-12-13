@@ -85,7 +85,7 @@
 'use strict';
 var LS_API='att_api', LS_KEY='att_key', LS_CK='att_checkin_key';
 var DEFAULT_API='https://script.google.com/macros/s/AKfycbyQMonQLNzqcRoLpR4xbzamQxlEXb2FCHLF7yCk-lDzBRwcpat_q8UqKyVHef1R-KtI/exec';
-var api='', key='', role=null, state=null, openSession=null;
+var api='', key='', role=null, state=null, openSession=null, upcomingSession=null;
 var tab='sessions', curSessionId=null, searchQ='', statusFilter='all', statsSemester='all';
 var STATUS={present:'出席',absent:'缺席',late:'遲到',leave:'請假'};
 var SEMESTERS=['115-1','115-2','116-1'];
@@ -103,6 +103,49 @@ function fmtDate(d){ // 2026-12-12（週六）
 }
 function todayStr(){var d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function pad2(n){return String(n).padStart(2,'0');}
+function fmtDT(iso){ // ISO -> 本地 2026-12-13 10:30
+  var t=Date.parse(iso);if(isNaN(t))return '';
+  var d=new Date(t);
+  return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+
+    ' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+}
+function isoToLocalInput(iso){ // ISO -> datetime-local 值（本地時間）
+  var t=Date.parse(iso);if(isNaN(t))return '';
+  var d=new Date(t);
+  return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+
+    'T'+pad2(d.getHours())+':'+pad2(d.getMinutes());
+}
+function localInputToIso(v){ // datetime-local 值（本地時間）-> ISO
+  if(!v)return '';
+  var t=new Date(v).getTime();
+  return isNaN(t)?'':new Date(t).toISOString();
+}
+/* 有效開放：手動開放，或現在落在排程區間 [checkinStart, checkinEnd] 內（與後端 isOpen_ 相同） */
+function isOpenEff(s){
+  if(s.openForCheckin)return true;
+  var t=Date.now();
+  var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+  var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  if(isNaN(start)&&isNaN(end))return false;
+  if(!isNaN(start)&&t<start)return false;
+  if(!isNaN(end)&&t>end)return false;
+  return true;
+}
+function checkinStatusText(s){
+  var now=Date.now();
+  var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+  var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  if(isOpenEff(s)){
+    var txt='開放中（'+(s.openForCheckin?'手動':'排程')+'）';
+    if(!isNaN(end)&&end>now)txt+='，至 '+fmtDT(s.checkinEnd)+' 停止';
+    return txt;
+  }
+  if(!isNaN(start)&&start>now)return '將於 '+fmtDT(s.checkinStart)+' 開放'+
+    (!isNaN(end)?'，至 '+fmtDT(s.checkinEnd)+' 停止':'');
+  if(!isNaN(end)&&end<=now)return '已停止';
+  return '未開放';
+}
 
 function readFragment(){
   var h=location.hash.replace(/^#/,'');
@@ -128,7 +171,7 @@ function init(){
     role=res.role;
     if(role==='admin'){state=res.state;document.getElementById('tabs').classList.remove('hidden');
       document.getElementById('headSub').textContent='管理員模式';render();}
-    else{openSession=res.openSession;
+    else{openSession=res.openSession;upcomingSession=res.upcomingSession||null;
       document.getElementById('headSub').textContent='同學簽到';renderCheckin();}
   }).catch(function(){renderGate('連不上後端，請確認連結是否完整。');});
 }
@@ -158,12 +201,17 @@ function renderCheckin(doneName){
     return;
   }
   if(!openSession){
-    app.innerHTML='<div class="card">目前沒有開放簽到的場次，請等管理員開啟後再重新整理。</div>'+
+    var msg=upcomingSession?
+      '下一場簽到將於 '+fmtDT(upcomingSession.checkinStart)+' 開放（'+esc(upcomingSession.title)+'），請於開放時間再重新整理。':
+      '目前沒有開放簽到的場次，請等管理員開啟後再重新整理。';
+    app.innerHTML='<div class="card">'+msg+'</div>'+
       '<button class="primary" onclick="init()">重新整理</button>';
     return;
   }
   app.innerHTML='<div class="card"><h3 style="margin-top:0">'+esc(openSession.title)+'</h3>'+
-    '<div class="muted">'+fmtDate(openSession.date)+'</div>'+
+    '<div class="muted">'+fmtDate(openSession.date)+
+    (openSession.checkinEnd&&!isNaN(Date.parse(openSession.checkinEnd))?
+      '　簽到至 '+fmtDT(openSession.checkinEnd)+' 停止':'')+'</div>'+
     '<label>姓名</label><input id="cName" autocomplete="name">'+
     '<label>學號</label><input id="cNo" autocomplete="off" style="text-transform:uppercase">'+
     '<p class="muted">姓名與學號須相符，代簽無效。</p><div id="cErr"></div>'+
@@ -225,7 +273,7 @@ function renderSessions(){
     list.forEach(function(s){
       var c=counts(s.id);
       html+='<div class="card session" data-open="'+esc(s.id)+'"><h3>'+esc(s.title)+
-        (s.openForCheckin?' <span class="badge open">簽到開放中</span>':'')+'</h3>'+
+        (isOpenEff(s)?' <span class="badge open">簽到開放中</span>':'')+'</h3>'+
         '<div class="muted">'+fmtDate(s.date)+(s.note?'　'+esc(s.note):'')+'</div>'+
         '<div class="counts">出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+
         '・請假 '+c.leave+'・未點名 '+c.none+'</div></div>';
@@ -273,17 +321,28 @@ function renderSessionDetail(){
     if(searchQ&&st.name.indexOf(searchQ)<0&&st.studentNo.indexOf(searchQ.toUpperCase())<0)return false;
     return true;
   });
+  var openEff=isOpenEff(s);
   var html='<button id="back">← 返回場次</button>'+
     '<div class="card" style="margin-top:10px"><h3 style="margin:0 0 4px">'+esc(s.title)+
-    (s.openForCheckin?' <span class="badge open">簽到開放中</span>':'')+'</h3>'+
+    (openEff?' <span class="badge open">簽到開放中</span>':'')+'</h3>'+
     '<div class="muted">'+fmtDate(s.date)+'　'+esc(s.semester)+' 學期'+(s.note?'　'+esc(s.note):'')+'</div>'+
     '<div class="counts">出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+'・請假 '+c.leave+'・未點名 '+c.none+'</div>'+
     '<div class="row" style="margin-top:10px">'+
     '<button id="allPresent">全員出席</button>'+
-    '<button id="toggleOpen">'+(s.openForCheckin?'關閉簽到':'開放同學簽到')+'</button>'+
+    '<button id="toggleOpen">'+(openEff?'立即停止簽到':'立即開放簽到')+'</button>'+
     '<button id="editSession">編輯</button>'+
     '<button id="exportCsv">匯出 CSV</button>'+
     '<button class="danger" id="delSession">刪除場次</button></div></div>'+
+    '<div class="card"><h3 style="margin:0 0 4px">簽到時間設定</h3>'+
+    '<div class="muted">目前狀態：'+esc(checkinStatusText(s))+'</div>'+
+    '<label>開放時間</label><input type="datetime-local" id="ckStart" value="'+
+      esc(isoToLocalInput(s.checkinStart))+'">'+
+    '<label>停止時間</label><input type="datetime-local" id="ckEnd" value="'+
+      esc(isoToLocalInput(s.checkinEnd))+'">'+
+    '<p class="muted">只填開放時間＝之後都開放直到手動停止；只填停止時間＝現在開放到該時間。'+
+    '按「立即停止簽到」會同時清除排程。</p>'+
+    '<div class="row"><button class="primary" id="saveSchedule">儲存排程</button>'+
+    '<button id="clearSchedule">清除排程</button></div></div>'+
     '<div class="row"><input class="grow" id="q" placeholder="搜尋姓名或學號" value="'+esc(searchQ)+'">'+
     '<select id="f" style="width:auto"><option value="all">全部狀態</option>'+
     ['present','absent','late','leave','none'].map(function(x){
@@ -305,8 +364,16 @@ function renderSessionDetail(){
   document.getElementById('allPresent').onclick=function(){
     mutate('setAllPresent',{sessionId:s.id},'已全員出席，再改例外即可');};
   document.getElementById('toggleOpen').onclick=function(){
-    mutate('setOpenSession',{sessionId:s.id,open:!s.openForCheckin},
-      s.openForCheckin?'簽到已關閉':'簽到開放中，同學可用簽到連結簽到');};
+    mutate('setOpenSession',{sessionId:s.id,open:!openEff},
+      openEff?'簽到已停止（排程已清除）':'簽到開放中，同學可用簽到連結簽到');};
+  document.getElementById('saveSchedule').onclick=function(){
+    var start=localInputToIso(document.getElementById('ckStart').value);
+    var end=localInputToIso(document.getElementById('ckEnd').value);
+    if(start&&end&&Date.parse(end)<=Date.parse(start)){
+      toast('停止時間須晚於開放時間');return;}
+    mutate('updateSession',{id:s.id,checkinStart:start,checkinEnd:end},'簽到排程已儲存');};
+  document.getElementById('clearSchedule').onclick=function(){
+    mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'簽到排程已清除');};
   document.getElementById('editSession').onclick=function(){sessionDialog(s);};
   document.getElementById('exportCsv').onclick=function(){exportSessionCsv(s);};
   document.getElementById('delSession').onclick=function(){
@@ -461,7 +528,8 @@ function renderSettings(){
     '<label>同學簽到密鑰（CHECKIN_KEY）</label><input id="ckInput" type="password" value="'+esc(ck)+'" placeholder="貼上簽到密鑰產生同學連結">'+
     '<label>同學簽到連結</label><input readonly id="checkinLink" value="">'+
     '<div class="row" style="margin-top:8px"><button id="copyCheckin">複製簽到連結</button></div>'+
-    '<p class="muted">同學連結只能簽到，看不到名單與紀錄。先在場次頁按「開放同學簽到」，同學才能簽。</p></div>'+
+    '<p class="muted">同學連結只能簽到，看不到名單與紀錄。先在場次頁按「立即開放簽到」，'+
+    '或在場次詳情設定簽到開放／停止時間，同學才能簽。</p></div>'+
     '<div class="card"><h3 style="margin-top:0">資料匯入 / 匯出</h3>'+
     '<div class="row"><button id="exportJson">匯出 JSON 備份</button>'+
     '<label style="margin:0"><button id="importBtn" type="button">匯入 JSON（種子資料）</button></label>'+

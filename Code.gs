@@ -12,7 +12,7 @@
 
 var SHEETS = {
   students: ['seq', 'studentNo', 'name', 'active'],
-  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'createdAt'],
+  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'checkinStart', 'checkinEnd', 'createdAt'],
   records: ['sessionId', 'studentNo', 'status', 'updatedAt']
 };
 var STATUSES = ['present', 'absent', 'late', 'leave'];
@@ -90,6 +90,8 @@ function normalizeSession_(r) {
     semester: String(r.semester || ''),
     note: String(r.note || ''),
     openForCheckin: r.openForCheckin === true || String(r.openForCheckin).toLowerCase() === 'true',
+    checkinStart: formatDateTime_(r.checkinStart),
+    checkinEnd: formatDateTime_(r.checkinEnd),
     createdAt: String(r.createdAt || '')
   };
 }
@@ -99,6 +101,28 @@ function formatDate_(v) {
     return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   }
   return String(v || '').slice(0, 10);
+}
+
+/** 簽到排程時間：ISO 字串，空字串代表未設定（試算表可能把 ISO 轉成 Date）。 */
+function formatDateTime_(v) {
+  if (v instanceof Date) return v.toISOString();
+  return String(v || '');
+}
+
+/**
+ * 有效開放判斷：手動開放，或現在落在排程區間 [checkinStart, checkinEnd] 內。
+ * 只填 start = 之後都開放直到手動關閉；只填 end = 現在到 end 開放；
+ * 都空 = 只看手動。解析失敗視為未設定。
+ */
+function isOpen_(s, now) {
+  if (s.openForCheckin) return true;
+  var t = (now || new Date()).getTime();
+  var start = s.checkinStart ? Date.parse(s.checkinStart) : NaN;
+  var end = s.checkinEnd ? Date.parse(s.checkinEnd) : NaN;
+  if (isNaN(start) && isNaN(end)) return false;
+  if (!isNaN(start) && t < start) return false;
+  if (!isNaN(end) && t > end) return false;
+  return true;
 }
 
 function getState_(ss) {
@@ -136,7 +160,11 @@ function doPost(e) {
     // 簽到角色只能用這兩個 action
     if (role === 'checkin') {
       if (action === 'init' || action === 'checkinInfo') {
-        return jsonOut_({ ok: true, role: role, openSession: openSession_(ss) });
+        var open = openSession_(ss);
+        return jsonOut_({
+          ok: true, role: role, openSession: open,
+          upcomingSession: open ? null : upcomingSession_(ss)
+        });
       }
       if (action === 'checkin') {
         lock.waitLock(10000);
@@ -165,13 +193,32 @@ function doPost(e) {
 
 function openSession_(ss) {
   var sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+  var now = new Date();
   for (var i = 0; i < sessions.length; i++) {
-    if (sessions[i].openForCheckin) {
+    if (isOpen_(sessions[i], now)) {
       var s = sessions[i];
-      return { id: s.id, title: s.title, date: s.date, semester: s.semester };
+      return {
+        id: s.id, title: s.title, date: s.date, semester: s.semester,
+        checkinStart: s.checkinStart, checkinEnd: s.checkinEnd
+      };
     }
   }
   return null;
+}
+
+/** 沒有開放中場次時，找 checkinStart 在未來的最近一場。 */
+function upcomingSession_(ss) {
+  var sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+  var now = Date.now();
+  var best = null;
+  sessions.forEach(function (s) {
+    var start = s.checkinStart ? Date.parse(s.checkinStart) : NaN;
+    if (isNaN(start) || start <= now) return;
+    if (!best || start < Date.parse(best.checkinStart)) {
+      best = { title: s.title, date: s.date, checkinStart: s.checkinStart };
+    }
+  });
+  return best;
 }
 
 function doCheckin_(ss, body) {
@@ -221,6 +268,8 @@ function adminAction_(ss, action, body) {
         semester: String(body.semester || ''),
         note: String(body.note || ''),
         openForCheckin: false,
+        checkinStart: '',
+        checkinEnd: '',
         createdAt: new Date().toISOString()
       };
       sessions.push(s);
@@ -235,6 +284,9 @@ function adminAction_(ss, action, body) {
           if (body.date !== undefined) x.date = formatDate_(body.date);
           if (body.semester !== undefined) x.semester = String(body.semester);
           if (body.note !== undefined) x.note = String(body.note);
+          if (body.checkinStart !== undefined) x.checkinStart = formatDateTime_(body.checkinStart);
+          if (body.checkinEnd !== undefined) x.checkinEnd = formatDateTime_(body.checkinEnd);
+          if (body.openForCheckin !== undefined) x.openForCheckin = !!body.openForCheckin;
         }
       });
       writeTable_(ss, 'sessions', sessions);
@@ -250,9 +302,12 @@ function adminAction_(ss, action, body) {
       return {};
     }
     case 'setOpenSession': {
+      // 手動開/關。關閉時同時清除該場排程，避免排程又自動開；開啟時不動排程欄位。
       sessions = readTable_(ss, 'sessions').map(normalizeSession_);
       sessions.forEach(function (x) {
-        x.openForCheckin = !!body.open && x.id === String(body.sessionId);
+        var target = x.id === String(body.sessionId);
+        x.openForCheckin = !!body.open && target;
+        if (target && !body.open) { x.checkinStart = ''; x.checkinEnd = ''; }
       });
       writeTable_(ss, 'sessions', sessions);
       return {};
