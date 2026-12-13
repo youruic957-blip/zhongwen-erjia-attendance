@@ -11,8 +11,8 @@
  */
 
 var SHEETS = {
-  students: ['seq', 'studentNo', 'name', 'active'],
-  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'checkinStart', 'checkinEnd', 'createdAt'],
+  students: ['seq', 'studentNo', 'name', 'active', 'updatedAt'],
+  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'checkinStart', 'checkinEnd', 'createdAt', 'updatedAt'],
   records: ['sessionId', 'studentNo', 'status', 'updatedAt']
 };
 var STATUSES = ['present', 'absent', 'late', 'leave'];
@@ -78,7 +78,8 @@ function normalizeStudent_(r) {
     seq: Number(r.seq) || 0,
     studentNo: String(r.studentNo),
     name: String(r.name),
-    active: r.active === true || String(r.active).toLowerCase() === 'true'
+    active: r.active === true || String(r.active).toLowerCase() === 'true',
+    updatedAt: formatDateTime_(r.updatedAt)
   };
 }
 
@@ -92,7 +93,8 @@ function normalizeSession_(r) {
     openForCheckin: r.openForCheckin === true || String(r.openForCheckin).toLowerCase() === 'true',
     checkinStart: formatDateTime_(r.checkinStart),
     checkinEnd: formatDateTime_(r.checkinEnd),
-    createdAt: String(r.createdAt || '')
+    createdAt: String(r.createdAt || ''),
+    updatedAt: formatDateTime_(r.updatedAt)
   };
 }
 
@@ -132,7 +134,7 @@ function getState_(ss) {
     sessions: readTable_(ss, 'sessions').map(normalizeSession_)
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; }),
     records: readTable_(ss, 'records').map(function (r) {
-      return { sessionId: String(r.sessionId), studentNo: String(r.studentNo), status: String(r.status) };
+      return { sessionId: String(r.sessionId), studentNo: String(r.studentNo), status: String(r.status), updatedAt: formatDateTime_(r.updatedAt) };
     })
   };
 }
@@ -236,9 +238,9 @@ function doCheckin_(ss, body) {
   return { ok: true, role: 'checkin', name: found.name, session: open };
 }
 
-function upsertRecord_(ss, sessionId, studentNo, status) {
+function upsertRecord_(ss, sessionId, studentNo, status, updatedAt) {
   var records = readTable_(ss, 'records');
-  var now = new Date().toISOString();
+  var now = updatedAt ? String(updatedAt) : new Date().toISOString();
   var hit = false;
   records.forEach(function (r) {
     if (String(r.sessionId) === String(sessionId) && String(r.studentNo) === String(studentNo)) {
@@ -262,7 +264,7 @@ function adminAction_(ss, action, body) {
     case 'createSession': {
       sessions = readTable_(ss, 'sessions').map(normalizeSession_);
       var s = {
-        id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
+        id: body.id ? String(body.id) : 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
         title: String(body.title || '未命名場次'),
         date: formatDate_(body.date),
         semester: String(body.semester || ''),
@@ -270,7 +272,8 @@ function adminAction_(ss, action, body) {
         openForCheckin: false,
         checkinStart: '',
         checkinEnd: '',
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        updatedAt: body.updatedAt ? String(body.updatedAt) : new Date().toISOString()
       };
       sessions.push(s);
       writeTable_(ss, 'sessions', sessions);
@@ -287,6 +290,7 @@ function adminAction_(ss, action, body) {
           if (body.checkinStart !== undefined) x.checkinStart = formatDateTime_(body.checkinStart);
           if (body.checkinEnd !== undefined) x.checkinEnd = formatDateTime_(body.checkinEnd);
           if (body.openForCheckin !== undefined) x.openForCheckin = !!body.openForCheckin;
+          x.updatedAt = body.updatedAt ? String(body.updatedAt) : new Date().toISOString();
         }
       });
       writeTable_(ss, 'sessions', sessions);
@@ -319,7 +323,7 @@ function adminAction_(ss, action, body) {
     case 'setRecord': {
       var status = body.status ? String(body.status) : null;
       if (status && STATUSES.indexOf(status) < 0) throw new Error('invalid status');
-      upsertRecord_(ss, body.sessionId, body.studentNo, status);
+      upsertRecord_(ss, body.sessionId, body.studentNo, status, body.updatedAt);
       return {};
     }
     case 'setAllPresent': {
@@ -351,6 +355,8 @@ function adminAction_(ss, action, body) {
           st.seq = Number(body.seq) || st.seq;
           st.studentNo = String(body.studentNo);
           st.name = String(body.name);
+          if (body.active !== undefined) st.active = !!body.active;
+          st.updatedAt = body.updatedAt ? String(body.updatedAt) : new Date().toISOString();
           hit = true;
         }
       });
@@ -358,7 +364,8 @@ function adminAction_(ss, action, body) {
         seq: Number(body.seq) || (students.length + 1),
         studentNo: String(body.studentNo),
         name: String(body.name),
-        active: true
+        active: body.active !== undefined ? !!body.active : true,
+        updatedAt: body.updatedAt ? String(body.updatedAt) : new Date().toISOString()
       });
       writeTable_(ss, 'students', students);
       return {};
@@ -366,7 +373,7 @@ function adminAction_(ss, action, body) {
     case 'setStudentActive': {
       students = readTable_(ss, 'students').map(normalizeStudent_);
       students.forEach(function (st) {
-        if (st.studentNo === String(body.studentNo)) st.active = !!body.active;
+        if (st.studentNo === String(body.studentNo)) { st.active = !!body.active; st.updatedAt = body.updatedAt ? String(body.updatedAt) : new Date().toISOString(); }
       });
       writeTable_(ss, 'students', students);
       return {};
