@@ -154,6 +154,8 @@ function readFragment(){
   key=params.get('k')||localStorage.getItem(LS_KEY)||'';
   if(params.get('api'))localStorage.setItem(LS_API,api);
   if(params.get('k'))localStorage.setItem(LS_KEY,key);
+  // 密鑰存好後立刻把網址列清乾淨，避免截圖/分享時露出 #k=…
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 }
 
 function call(action,extra){
