@@ -1,0 +1,337 @@
+/**
+ * 中文二甲點名系統 — Google Apps Script 後端
+ *
+ * 部署步驟見 README.md。密鑰放在 Script Properties，不要寫進程式碼：
+ *   ADMIN_KEY   管理員密鑰（完整功能）
+ *   CHECKIN_KEY 同學簽到密鑰（只能簽到，看不到名單與紀錄）
+ * setup() 執行後會自動把試算表 ID 存進 Script Properties 的 SPREADSHEET_ID。
+ *
+ * API：POST JSON { key, action, ... }，回傳 JSON。
+ * 前端以 text/plain 送出避免 CORS preflight。
+ */
+
+var SHEETS = {
+  students: ['seq', 'studentNo', 'name', 'active'],
+  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'createdAt'],
+  records: ['sessionId', 'studentNo', 'status', 'updatedAt']
+};
+var STATUSES = ['present', 'absent', 'late', 'leave'];
+
+/** 建立試算表與三張表，ID 存入 Script Properties。只需執行一次。 */
+function setup() {
+  var props = PropertiesService.getScriptProperties();
+  var ss = null;
+  var id = props.getProperty('SPREADSHEET_ID');
+  if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
+  if (!ss) {
+    ss = SpreadsheetApp.create('中文二甲點名系統資料');
+    props.setProperty('SPREADSHEET_ID', ss.getId());
+  }
+  Object.keys(SHEETS).forEach(function (name) {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]);
+    }
+  });
+  var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('工作表1');
+  if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
+  Logger.log('試算表建立完成：' + ss.getUrl());
+  return ss.getUrl();
+}
+
+function getSpreadsheet_() {
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('尚未執行 setup()');
+  return SpreadsheetApp.openById(id);
+}
+
+function readTable_(ss, name) {
+  var sh = ss.getSheetByName(name);
+  var values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  var headers = values[0];
+  var rows = [];
+  for (var i = 1; i < values.length; i++) {
+    var obj = {};
+    for (var j = 0; j < headers.length; j++) obj[headers[j]] = values[i][j];
+    rows.push(obj);
+  }
+  return rows;
+}
+
+function writeTable_(ss, name, rows) {
+  var sh = ss.getSheetByName(name);
+  var headers = SHEETS[name];
+  sh.clearContents();
+  var data = [headers];
+  rows.forEach(function (r) {
+    data.push(headers.map(function (h) {
+      var v = r[h];
+      return v === undefined || v === null ? '' : v;
+    }));
+  });
+  sh.getRange(1, 1, data.length, headers.length).setValues(data);
+}
+
+function normalizeStudent_(r) {
+  return {
+    seq: Number(r.seq) || 0,
+    studentNo: String(r.studentNo),
+    name: String(r.name),
+    active: r.active === true || String(r.active).toLowerCase() === 'true'
+  };
+}
+
+function normalizeSession_(r) {
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    date: formatDate_(r.date),
+    semester: String(r.semester || ''),
+    note: String(r.note || ''),
+    openForCheckin: r.openForCheckin === true || String(r.openForCheckin).toLowerCase() === 'true',
+    createdAt: String(r.createdAt || '')
+  };
+}
+
+function formatDate_(v) {
+  if (v instanceof Date) {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(v || '').slice(0, 10);
+}
+
+function getState_(ss) {
+  return {
+    students: readTable_(ss, 'students').map(normalizeStudent_)
+      .sort(function (a, b) { return a.seq - b.seq; }),
+    sessions: readTable_(ss, 'sessions').map(normalizeSession_)
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; }),
+    records: readTable_(ss, 'records').map(function (r) {
+      return { sessionId: String(r.sessionId), studentNo: String(r.studentNo), status: String(r.status) };
+    })
+  };
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var body = JSON.parse(e.postData.contents);
+    var props = PropertiesService.getScriptProperties();
+    var adminKey = props.getProperty('ADMIN_KEY');
+    var checkinKey = props.getProperty('CHECKIN_KEY');
+    var role = null;
+    if (adminKey && body.key === adminKey) role = 'admin';
+    else if (checkinKey && body.key === checkinKey) role = 'checkin';
+    if (!role) return jsonOut_({ ok: false, error: 'unauthorized' });
+
+    var action = body.action;
+    var ss = getSpreadsheet_();
+
+    // 簽到角色只能用這兩個 action
+    if (role === 'checkin') {
+      if (action === 'init' || action === 'checkinInfo') {
+        return jsonOut_({ ok: true, role: role, openSession: openSession_(ss) });
+      }
+      if (action === 'checkin') {
+        lock.waitLock(10000);
+        try { return jsonOut_(doCheckin_(ss, body)); }
+        finally { lock.releaseLock(); }
+      }
+      return jsonOut_({ ok: false, error: 'forbidden' });
+    }
+
+    // 管理員
+    if (action === 'init' || action === 'getState') {
+      return jsonOut_({ ok: true, role: role, state: getState_(ss) });
+    }
+    lock.waitLock(10000);
+    try {
+      var result = adminAction_(ss, action, body);
+      result.ok = true;
+      result.role = role;
+      if (body.returnState) result.state = getState_(ss);
+      return jsonOut_(result);
+    } finally { lock.releaseLock(); }
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function openSession_(ss) {
+  var sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+  for (var i = 0; i < sessions.length; i++) {
+    if (sessions[i].openForCheckin) {
+      var s = sessions[i];
+      return { id: s.id, title: s.title, date: s.date, semester: s.semester };
+    }
+  }
+  return null;
+}
+
+function doCheckin_(ss, body) {
+  var open = openSession_(ss);
+  if (!open) return { ok: false, error: 'no_open_session' };
+  var name = String(body.name || '').trim();
+  var studentNo = String(body.studentNo || '').trim().toUpperCase();
+  var students = readTable_(ss, 'students').map(normalizeStudent_);
+  var found = null;
+  students.forEach(function (s) {
+    if (s.active && s.studentNo.toUpperCase() === studentNo && s.name === name) found = s;
+  });
+  if (!found) return { ok: false, error: 'mismatch' };
+  upsertRecord_(ss, open.id, found.studentNo, 'present');
+  return { ok: true, role: 'checkin', name: found.name, session: open };
+}
+
+function upsertRecord_(ss, sessionId, studentNo, status) {
+  var records = readTable_(ss, 'records');
+  var now = new Date().toISOString();
+  var hit = false;
+  records.forEach(function (r) {
+    if (String(r.sessionId) === String(sessionId) && String(r.studentNo) === String(studentNo)) {
+      r.status = status; r.updatedAt = now; hit = true;
+    }
+  });
+  if (!hit && status) {
+    records.push({ sessionId: String(sessionId), studentNo: String(studentNo), status: status, updatedAt: now });
+  }
+  if (!status) {
+    records = records.filter(function (r) {
+      return !(String(r.sessionId) === String(sessionId) && String(r.studentNo) === String(studentNo));
+    });
+  }
+  writeTable_(ss, 'records', records);
+}
+
+function adminAction_(ss, action, body) {
+  var sessions, students, records, i;
+  switch (action) {
+    case 'createSession': {
+      sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+      var s = {
+        id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
+        title: String(body.title || '未命名場次'),
+        date: formatDate_(body.date),
+        semester: String(body.semester || ''),
+        note: String(body.note || ''),
+        openForCheckin: false,
+        createdAt: new Date().toISOString()
+      };
+      sessions.push(s);
+      writeTable_(ss, 'sessions', sessions);
+      return { session: s };
+    }
+    case 'updateSession': {
+      sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+      sessions.forEach(function (x) {
+        if (x.id === String(body.id)) {
+          if (body.title !== undefined) x.title = String(body.title);
+          if (body.date !== undefined) x.date = formatDate_(body.date);
+          if (body.semester !== undefined) x.semester = String(body.semester);
+          if (body.note !== undefined) x.note = String(body.note);
+        }
+      });
+      writeTable_(ss, 'sessions', sessions);
+      return {};
+    }
+    case 'deleteSession': {
+      sessions = readTable_(ss, 'sessions').map(normalizeSession_)
+        .filter(function (x) { return x.id !== String(body.id); });
+      writeTable_(ss, 'sessions', sessions);
+      records = readTable_(ss, 'records')
+        .filter(function (r) { return String(r.sessionId) !== String(body.id); });
+      writeTable_(ss, 'records', records);
+      return {};
+    }
+    case 'setOpenSession': {
+      sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+      sessions.forEach(function (x) {
+        x.openForCheckin = !!body.open && x.id === String(body.sessionId);
+      });
+      writeTable_(ss, 'sessions', sessions);
+      return {};
+    }
+    case 'setRecord': {
+      var status = body.status ? String(body.status) : null;
+      if (status && STATUSES.indexOf(status) < 0) throw new Error('invalid status');
+      upsertRecord_(ss, body.sessionId, body.studentNo, status);
+      return {};
+    }
+    case 'setAllPresent': {
+      students = readTable_(ss, 'students').map(normalizeStudent_);
+      records = readTable_(ss, 'records')
+        .filter(function (r) { return String(r.sessionId) !== String(body.sessionId); });
+      var now = new Date().toISOString();
+      students.forEach(function (st) {
+        if (st.active) records.push({
+          sessionId: String(body.sessionId), studentNo: st.studentNo,
+          status: 'present', updatedAt: now
+        });
+      });
+      writeTable_(ss, 'records', records);
+      return {};
+    }
+    case 'clearSession': {
+      records = readTable_(ss, 'records')
+        .filter(function (r) { return String(r.sessionId) !== String(body.sessionId); });
+      writeTable_(ss, 'records', records);
+      return {};
+    }
+    case 'upsertStudent': {
+      students = readTable_(ss, 'students').map(normalizeStudent_);
+      var prevNo = String(body.prevStudentNo || body.studentNo);
+      var hit = false;
+      students.forEach(function (st) {
+        if (st.studentNo === prevNo) {
+          st.seq = Number(body.seq) || st.seq;
+          st.studentNo = String(body.studentNo);
+          st.name = String(body.name);
+          hit = true;
+        }
+      });
+      if (!hit) students.push({
+        seq: Number(body.seq) || (students.length + 1),
+        studentNo: String(body.studentNo),
+        name: String(body.name),
+        active: true
+      });
+      writeTable_(ss, 'students', students);
+      return {};
+    }
+    case 'setStudentActive': {
+      students = readTable_(ss, 'students').map(normalizeStudent_);
+      students.forEach(function (st) {
+        if (st.studentNo === String(body.studentNo)) st.active = !!body.active;
+      });
+      writeTable_(ss, 'students', students);
+      return {};
+    }
+    case 'importData': {
+      // 整批匯入（種子資料 / 備份還原），取代現有全部資料
+      writeTable_(ss, 'students', (body.students || []).map(normalizeStudent_));
+      writeTable_(ss, 'sessions', (body.sessions || []).map(normalizeSession_));
+      var now2 = new Date().toISOString();
+      writeTable_(ss, 'records', (body.records || []).map(function (r) {
+        return {
+          sessionId: String(r.sessionId), studentNo: String(r.studentNo),
+          status: String(r.status), updatedAt: r.updatedAt || now2
+        };
+      }));
+      return {
+        imported: {
+          students: (body.students || []).length,
+          sessions: (body.sessions || []).length,
+          records: (body.records || []).length
+        }
+      };
+    }
+    default:
+      throw new Error('unknown action: ' + action);
+  }
+}
