@@ -84,6 +84,7 @@
 <script>
 'use strict';
 var LS_API='att_api', LS_KEY='att_key', LS_CK='att_checkin_key';
+var DEFAULT_API='https://script.google.com/macros/s/AKfycbyQMonQLNzqcRoLpR4xbzamQxlEXb2FCHLF7yCk-lDzBRwcpat_q8UqKyVHef1R-KtI/exec';
 var api='', key='', role=null, state=null, openSession=null;
 var tab='sessions', curSessionId=null, searchQ='', statusFilter='all', statsSemester='all';
 var STATUS={present:'出席',absent:'缺席',late:'遲到',leave:'請假'};
@@ -106,7 +107,7 @@ function todayStr(){var d=new Date();
 function readFragment(){
   var h=location.hash.replace(/^#/,'');
   var params=new URLSearchParams(h);
-  api=params.get('api')||localStorage.getItem(LS_API)||'';
+  api=params.get('api')||localStorage.getItem(LS_API)||DEFAULT_API;
   key=params.get('k')||localStorage.getItem(LS_KEY)||'';
   if(params.get('api'))localStorage.setItem(LS_API,api);
   if(params.get('k'))localStorage.setItem(LS_KEY,key);
@@ -451,7 +452,7 @@ function studentDialog(st){
 
 function renderSettings(){
   var base=location.origin+location.pathname;
-  var adminLink=base+'#api='+encodeURIComponent(api)+'&k='+encodeURIComponent(key);
+  var adminLink=base+'#k='+encodeURIComponent(key);
   var ck=localStorage.getItem(LS_CK)||'';
   app.innerHTML=
     '<div class="card"><h3 style="margin-top:0">連結</h3>'+
@@ -471,7 +472,7 @@ function renderSettings(){
     var v=document.getElementById('ckInput').value.trim();
     localStorage.setItem(LS_CK,v);
     document.getElementById('checkinLink').value=v?
-      base+'#api='+encodeURIComponent(api)+'&k='+encodeURIComponent(v):'';
+      base+'#k='+encodeURIComponent(v):'';
   }
   document.getElementById('ckInput').oninput=updCheckin;updCheckin();
   function copy(id){var el=document.getElementById(id);el.select();
