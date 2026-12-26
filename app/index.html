@@ -24,55 +24,55 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);
   font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
-  font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
-header{padding:18px 16px 6px;max-width:860px;margin:0 auto}
-.headrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-header h1{font-size:26px;margin:0;font-weight:700}
-header h1 .cnt{color:var(--muted);font-size:17px;font-weight:400;margin-left:6px}
-#headDate{color:var(--muted);font-size:15px;white-space:nowrap}
-main{max-width:860px;margin:0 auto;padding:10px 14px 48px}
-nav#tabs{display:flex;gap:2px;flex-wrap:nowrap;overflow-x:auto;max-width:832px;margin:12px 14px 0;
-  padding:5px;background:var(--card);border:1px solid var(--border);border-radius:999px;
+  font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+header{padding:14px 14px 4px;max-width:860px;margin:0 auto}
+.headrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+header h1{font-size:21px;margin:0;font-weight:700;white-space:nowrap}
+header h1 .cnt{color:var(--muted);font-size:14px;font-weight:400;margin-left:6px}
+#headDate{color:var(--muted);font-size:14px;white-space:nowrap}
+main{max-width:860px;margin:0 auto;padding:8px 12px 40px}
+nav#tabs{display:flex;gap:2px;flex-wrap:nowrap;max-width:836px;margin:10px 12px 0;
+  padding:4px;background:var(--card);border:1px solid var(--border);border-radius:999px;
   box-shadow:var(--shadow);scrollbar-width:none}
 @media(min-width:888px){nav#tabs{margin-left:auto;margin-right:auto}}
 nav#tabs::-webkit-scrollbar{display:none}
-nav#tabs button{flex:1 0 auto;border:none;background:transparent;color:var(--muted);
-  border-radius:999px;padding:9px 16px;font-size:16px;white-space:nowrap}
+nav#tabs button{flex:1 1 0;min-width:0;border:none;background:transparent;color:var(--muted);
+  border-radius:999px;padding:7px 2px;font-size:14px;white-space:nowrap}
 button{font:inherit;border:1px solid var(--border);background:var(--card);color:var(--text);
-  border-radius:var(--radius);padding:9px 14px;cursor:pointer}
+  border-radius:var(--radius);padding:8px 12px;cursor:pointer}
 button:active{transform:scale(.98)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
 button.danger{color:var(--absent);border-color:var(--absent)}
 button.tab-on{background:#16283f;border-color:#16283f;color:#fff;font-weight:600}
 button:disabled{opacity:.55;cursor:default}
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
-  box-shadow:var(--shadow);padding:16px;margin:12px 0}
-.card h3{margin:0 0 8px;font-size:17px}
-.muted{color:var(--muted);font-size:14px}
+  box-shadow:var(--shadow);padding:14px;margin:10px 0}
+.card h3{margin:0 0 6px;font-size:16px}
+.muted{color:var(--muted);font-size:13px}
 .err{background:var(--err-bg);color:var(--err-text);border-radius:var(--radius);padding:10px 14px;margin:10px 0}
-label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
-input,select,textarea{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--border);
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 3px}
+input,select,textarea{font:inherit;width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--border);
   border-radius:var(--radius);background:var(--card);color:var(--text)}
 textarea{resize:vertical}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
 .hidden{display:none!important}
-.counts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.counts span{background:var(--chip);border-radius:999px;padding:3px 12px;font-size:14px}
+.counts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.counts span{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:13px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
-.stu{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.stu{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .stu:last-child{border-bottom:none}
 .stu .who{min-width:118px}
-.stu .seq{color:var(--muted);font-size:13px}
-.stu .no{color:var(--muted);font-size:13px}
+.stu .seq{color:var(--muted);font-size:12px}
+.stu .no{color:var(--muted);font-size:12px}
 .stbtns{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
-.stbtns button{padding:7px 13px;border-radius:999px;font-size:15px}
+.stbtns button{padding:6px 11px;border-radius:999px;font-size:14px}
 .stbtns button.on-present{background:var(--present);border-color:var(--present);color:#fff;font-weight:600}
 .stbtns button.on-absent{background:var(--absent);border-color:var(--absent);color:#fff;font-weight:600}
 .stbtns button.on-late{background:var(--late);border-color:var(--late);color:#fff;font-weight:600}
 .stbtns button.on-leave{background:var(--leave);border-color:var(--leave);color:#fff;font-weight:600}
-.sem{font-size:15px;font-weight:700;margin:20px 2px 4px;color:var(--muted)}
-.note{background:var(--chip);border-radius:var(--radius);padding:8px 12px;margin-top:8px;font-size:14px;white-space:pre-wrap}
+.sem{font-size:14px;font-weight:700;margin:16px 2px 2px;color:var(--muted)}
+.note{background:var(--chip);border-radius:var(--radius);padding:7px 10px;margin-top:6px;font-size:13px;white-space:pre-wrap}
 .bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--chip);margin:6px 0 2px}
 .bar i{display:block;height:100%}
 .bar .b-present{background:var(--present)} .bar .b-absent{background:var(--absent)}
@@ -89,30 +89,32 @@ pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;over
   padding:2px 12px;font-size:14px;font-weight:600}
 .closedbadge{display:inline-block;background:var(--chip);color:var(--muted);border-radius:999px;
   padding:2px 12px;font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left}
-th{color:var(--muted);font-weight:600;font-size:14px}
-.hero{background:#16283f;border:none;border-radius:24px;color:#fff;padding:26px 22px}
-.hero h2{margin:0 0 10px;font-size:30px;font-weight:700}
-.hero .desc{color:#c3cedb;font-size:15px;margin:0}
-.hero label{color:#e8ecf2;font-size:15px;margin-top:18px}
-.hero input{background:#2a3a4f;border:1px solid #41546c;color:#fff;border-radius:14px;padding:13px 14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.hero{background:#16283f;border:none;border-radius:20px;color:#fff;padding:20px 18px}
+.hero h2{margin:0 0 6px;font-size:23px;font-weight:700}
+.hero .desc{color:#c3cedb;font-size:14px;margin:0}
+.hero .desc2{color:#8fa0b5;font-size:12px;margin:8px 0 0}
+.hero .row .grow{min-width:0}
+.hero label{color:#e8ecf2;font-size:14px;margin-top:14px}
+.hero input{background:#2a3a4f;border:1px solid #41546c;color:#fff;border-radius:12px;padding:10px 12px;min-width:0}
 .hero input::placeholder{color:#8fa0b5}
-.hero input[type=date]{color-scheme:dark}
-.hero .startbtn{width:100%;background:#c0392b;border:none;color:#fff;font-size:18px;
-  font-weight:700;border-radius:14px;padding:15px;margin-top:22px}
-.recent{font-size:20px;font-weight:700;margin:24px 2px 4px}
-.sesscard{border-radius:18px}
-.sesscard h3{font-size:19px;margin-bottom:4px}
-.sessmeta{color:var(--muted);font-size:14px}
+.hero input[type=date],.hero input[type=datetime-local]{color-scheme:dark}
+.hero .startbtn{width:100%;background:#c0392b;border:none;color:#fff;font-size:16px;
+  font-weight:700;border-radius:12px;padding:13px;margin-top:18px}
+.recent{font-size:17px;font-weight:700;margin:20px 2px 2px}
+.sesscard{border-radius:16px}
+.sesscard h3{font-size:17px;margin-bottom:2px}
+.sessmeta{color:var(--muted);font-size:13px;line-height:1.6}
 .sessrow{display:flex;align-items:flex-start;gap:10px}
 .sessrow .grow{min-width:0}
-.editbtn{background:var(--chip);border:none;border-radius:10px;padding:7px 16px;flex:none}
-.ccounts{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:15px}
+.editbtn{background:var(--chip);border:none;border-radius:10px;padding:6px 14px;flex:none;font-size:14px}
+.ccounts{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:14px}
 .ccounts b{font-weight:700}
 .cc-present{color:var(--present)} .cc-absent{color:var(--absent)}
 .cc-late{color:var(--late)} .cc-leave{color:var(--leave)} .cc-none{color:var(--muted)}
-.sessnote{color:var(--muted);font-size:14px;margin-top:8px;white-space:pre-wrap}
+.sessnote{color:var(--muted);font-size:13px;margin-top:6px;white-space:pre-wrap}
 
 .pvtoggle{display:flex;justify-content:space-between;align-items:center;width:100%;
   background:var(--chip);border:none;border-radius:var(--radius);padding:10px 14px;
@@ -154,7 +156,7 @@ table.pvtable{border-collapse:collapse;font-size:14px;min-width:100%}
 <body>
 <header>
   <div class="headrow">
-    <h1>中文二甲<span class="cnt" id="headCount"></span></h1>
+    <h1>中文二甲點名系統<span class="cnt" id="headCount"></span></h1>
     <div id="headDate"></div>
   </div>
 </header>
@@ -406,27 +408,57 @@ function colorCountsHtml(sessionId){
     '<span class="cc-leave"><b>假</b> '+c.leave+'</span>'+
     '<span class="cc-none"><b>未點</b> '+c.none+'</span></div>';
 }
+function isUpcomingSession(s,nowMs,today){
+  var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+  var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  if(!isNaN(end)&&nowMs>end)return false; /* 已過停止時間＝已結束 */
+  if(String(s.date||'').slice(0,10)>=today)return true;
+  return !isNaN(start)&&start>nowMs;
+}
+function upcomingSessions(){
+  var now=Date.now(),today=todayStr();
+  return state.sessions.filter(function(s){return isUpcomingSession(s,now,today);})
+    .sort(function(a,b){
+      return String(a.date||'9999').localeCompare(String(b.date||'9999'))||
+        String(a.checkinStart||'').localeCompare(String(b.checkinStart||''))||
+        String(a.id).localeCompare(String(b.id));});
+}
 function renderRoll(){
-  var ss=sortedSessions();
+  var up=upcomingSessions();
   var act=activeStudents().length;
   var html='<div class="card hero"><h2>開始一次點名</h2>'+
-    '<p class="desc">標題可填課程名稱；建立後逐一標選出席、缺席、遲到、請假。</p>'+
+    '<p class="desc">標題可填課程名稱；建立後逐一標選出席、缺席、遲到、請假。簽到時間可先排程，也可建立後再手動開放。</p>'+
     '<label>課程／場次標題</label><input id="newTitle" placeholder="例：民間文學">'+
     '<div class="row"><div class="grow"><label>日期</label>'+
     '<input id="newDate" type="date" value="'+todayStr()+'"></div>'+
     '<div class="grow"><label>學期</label>'+
     '<input id="newSem" value="'+semesterOf(todayStr())+'"></div></div>'+
+    '<div class="row"><div class="grow"><label>簽到開始時間（選填）</label>'+
+    '<input id="newStart" type="datetime-local"></div>'+
+    '<div class="grow"><label>簽到結束時間（選填）</label>'+
+    '<input id="newEnd" type="datetime-local"></div></div>'+
+    '<p class="desc2">未填簽到時間：建立後在編輯區按「立即開放」。結束時間一到硬性截止。</p>'+
     '<button class="startbtn" id="newGo">開始點名</button></div>';
-  html+='<div class="recent">最近場次</div>';
-  if(!ss.length)html+='<div class="card"><p class="muted">尚無場次。</p></div>';
-  ss.forEach(function(s){
-    var meta=(s.semester?esc(s.semester)+' 學期 · ':'')+fmtDate(s.date)+
-      ' · 應到 '+act+(s.updatedAt?' · 最後修改 '+fmtMDHM(s.updatedAt):'');
+  html+='<div class="recent">尚未開始的場次</div>';
+  if(!up.length)html+='<div class="card"><p class="muted">目前沒有尚未開始的場次。可在上方建立新場次，或到「歷史」查看已結束的場次。</p></div>';
+  up.forEach(function(s){
+    var meta=(s.semester?esc(s.semester)+' 學期 · ':'')+fmtDate(s.date)+' · 應到 '+act;
+    if(s.checkinStart||s.checkinEnd){
+      meta+='<br>簽到開放：'+(s.checkinStart?fmtDT(s.checkinStart):'未設定')+
+        '<br>簽到關閉：'+(s.checkinEnd?fmtDT(s.checkinEnd):'未設定（幹部關閉為止）');
+    }else{
+      meta+='<br>簽到時間：未排程（幹部手動開放）';
+    }
+    if(isOpen(s))meta+='<br><span class="openbadge">簽到開放中</span>';
+    var editing=histEditId===s.id;
     html+='<div class="card sesscard"><div class="sessrow"><div class="grow">'+
       '<h3>'+esc(s.title)+'</h3><div class="sessmeta">'+meta+'</div></div>'+
-      '<button class="editbtn" data-recent-edit="'+esc(s.id)+'">編輯</button></div>'+
+      '<button class="editbtn" data-upcoming-edit="'+esc(s.id)+'">'+(editing?'收合':'編輯')+'</button></div>'+
       colorCountsHtml(s.id)+
-      (s.note?'<div class="sessnote">備註：'+esc(s.note)+'</div>':'')+'</div>';
+      (s.note?'<div class="sessnote">備註：'+esc(s.note)+'</div>':'')+
+      (editing?histEditHtml(s)+
+        '<div class="row" style="margin-top:14px"><button class="danger" data-upcoming-del="'+esc(s.id)+'">刪除場次</button></div>':'')+
+      '</div>';
   });
   app.innerHTML=html;
   document.getElementById('newDate').onchange=function(){
@@ -435,23 +467,48 @@ function renderRoll(){
   document.getElementById('newGo').onclick=function(){
     var title=document.getElementById('newTitle').value.trim();
     if(!title){toast('請填課程／場次標題');return;}
+    var st=document.getElementById('newStart').value;
+    var en=document.getElementById('newEnd').value;
+    if(st&&en&&new Date(en)<=new Date(st)){toast('簽到結束時間須晚於開始時間');return;}
     mutate('createSession',{title:title,
       date:document.getElementById('newDate').value||todayStr(),
-      semester:document.getElementById('newSem').value.trim()},'已建立場次')
+      semester:document.getElementById('newSem').value.trim()})
       .then(function(res){
-        if(res&&res.session){
+        if(!res||!res.session)return;
+        var goEdit=function(){
           tab='history';histEditId=res.session.id;histSearch='';histFilter='';
           render();window.scrollTo(0,0);
+        };
+        if(st||en){
+          /* createSession 不寫排程欄位，建立後再以 updateSession 設定 */
+          mutate('updateSession',{id:res.session.id,
+            checkinStart:st?new Date(st).toISOString():'',
+            checkinEnd:en?new Date(en).toISOString():''},'已建立場次並設定簽到排程')
+            .then(goEdit);
+        }else{
+          toast('已建立場次');
+          goEdit();
         }
       });
   };
-  app.querySelectorAll('button[data-recent-edit]').forEach(function(b){
+  app.querySelectorAll('button[data-upcoming-edit]').forEach(function(b){
     b.onclick=function(){
-      tab='history';histEditId=b.getAttribute('data-recent-edit');
+      var id=b.getAttribute('data-upcoming-edit');
+      histEditId=histEditId===id?'':id;
       histSearch='';histFilter='';
-      render();window.scrollTo(0,0);
+      render();
     };
   });
+  app.querySelectorAll('button[data-upcoming-del]').forEach(function(b){
+    b.onclick=function(){
+      var s=findSession(b.getAttribute('data-upcoming-del'));
+      if(!s)return;
+      if(!confirm('確定刪除場次「'+s.title+'」與其全部紀錄？此動作無法復原。'))return;
+      if(histEditId===s.id)histEditId='';
+      mutate('deleteSession',{id:s.id},'已刪除場次');
+    };
+  });
+  bindHistEdit();
 }
 function upsertLocalRecord(sessionId,studentNo,status){
   var found=null;
@@ -519,6 +576,9 @@ function renderHistory(){
       mutate('deleteSession',{id:s.id},'已刪除場次');
     };
   });
+  bindHistEdit();
+}
+function bindHistEdit(){
   var save=document.getElementById('histSave');
   if(save){
     var s=findSession(histEditId);
