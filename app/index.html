@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>中文二甲點名系統</title>
+<style>
+:root{
+  --bg:#eef1f5; --card:#ffffff; --text:#1c2430; --muted:#667085; --border:#d9dee6;
+  --accent:#0e7c66; --accent-text:#ffffff;
+  --present:#0e7c66; --absent:#c0392b; --late:#b7791f; --leave:#6b5b95;
+  --chip:#f2f4f7; --err-bg:#fdecea; --err-text:#8f1d12; --ok-bg:#e6f4f0;
+  --radius:14px; --shadow:0 1px 3px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#12161d; --card:#1c222c; --text:#e8ecf2; --muted:#9aa5b5; --border:#323c4a;
+    --accent:#2aa88c; --accent-text:#ffffff;
+    --present:#2aa88c; --absent:#e0655a; --late:#d9a441; --leave:#a08fc7;
+    --chip:#262e3a; --err-bg:#3d1f1c; --err-text:#f2b8b0; --ok-bg:#17352d;
+    --shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+header{padding:18px 16px 6px;max-width:860px;margin:0 auto}
+header h1{font-size:22px;margin:0}
+header .sub{color:var(--muted);font-size:14px;margin-top:2px}
+main{max-width:860px;margin:0 auto;padding:10px 14px 48px}
+nav#tabs{display:flex;gap:6px;flex-wrap:wrap;max-width:860px;margin:6px auto 0;padding:0 14px}
+nav#tabs button{flex:1 1 auto;min-width:76px}
+button{font:inherit;border:1px solid var(--border);background:var(--card);color:var(--text);
+  border-radius:var(--radius);padding:9px 14px;cursor:pointer}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+button.danger{color:var(--absent);border-color:var(--absent)}
+button.tab-on{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:16px;margin:12px 0}
+.card h3{margin:0 0 8px;font-size:17px}
+.muted{color:var(--muted);font-size:14px}
+.err{background:var(--err-bg);color:var(--err-text);border-radius:var(--radius);padding:10px 14px;margin:10px 0}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--border);
+  border-radius:var(--radius);background:var(--card);color:var(--text)}
+textarea{resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.hidden{display:none!important}
+.counts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.counts span{background:var(--chip);border-radius:999px;padding:3px 12px;font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.stu{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.stu:last-child{border-bottom:none}
+.stu .who{min-width:118px}
+.stu .seq{color:var(--muted);font-size:13px}
+.stu .no{color:var(--muted);font-size:13px}
+.stbtns{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.stbtns button{padding:7px 13px;border-radius:999px;font-size:15px}
+.stbtns button.on-present{background:var(--present);border-color:var(--present);color:#fff;font-weight:600}
+.stbtns button.on-absent{background:var(--absent);border-color:var(--absent);color:#fff;font-weight:600}
+.stbtns button.on-late{background:var(--late);border-color:var(--late);color:#fff;font-weight:600}
+.stbtns button.on-leave{background:var(--leave);border-color:var(--leave);color:#fff;font-weight:600}
+.sem{font-size:15px;font-weight:700;margin:20px 2px 4px;color:var(--muted)}
+.note{background:var(--chip);border-radius:var(--radius);padding:8px 12px;margin-top:8px;font-size:14px;white-space:pre-wrap}
+.bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--chip);margin:6px 0 2px}
+.bar i{display:block;height:100%}
+.bar .b-present{background:var(--present)} .bar .b-absent{background:var(--absent)}
+.bar .b-late{background:var(--late)} .bar .b-leave{background:var(--leave)}
+.rate{color:#000;font-weight:700}
+@media (prefers-color-scheme: dark){.rate{color:#fff}}
+pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;overflow:auto;
+  font-size:13px;max-height:320px;white-space:pre}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+  background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:15px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.openbadge{display:inline-block;background:var(--ok-bg);color:var(--present);border-radius:999px;
+  padding:2px 12px;font-size:14px;font-weight:600}
+.closedbadge{display:inline-block;background:var(--chip);color:var(--muted);border-radius:999px;
+  padding:2px 12px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>中文二甲點名系統</h1>
+  <div class="sub" id="headSub">載入中…</div>
+</header>
+<nav id="tabs" class="hidden">
+  <button data-tab="roll">點名</button>
+  <button data-tab="history">歷史</button>
+  <button data-tab="stats">統計</button>
+  <button data-tab="export">匯出</button>
+  <button data-tab="roster">名單</button>
+  <button data-tab="links">連結</button>
+</nav>
+<main id="app"><div class="card">連線中…</div></main>
+<div id="toast"></div>
+<script>
+'use strict';
+/* 中文二甲點名系統 — GitHub 版前端（複刻 Muse 空間版）
+   與空間版、同學簽到頁共用同一個 GAS 後端與試算表資料，互相呼應、不互相取代。
+   排程由 GAS 後端依 checkinStart/checkinEnd 時間判斷，停止時間硬性截止。
+   本檔不含密鑰、不含名單；幹部密鑰由連結 #k= 帶入後存 localStorage 並自網址列移除。 */
+var API='https://script.google.com/macros/s/AKfycbyQMonQLNzqcRoLpR4xbzamQxlEXb2FCHLF7yCk-lDzBRwcpat_q8UqKyVHef1R-KtI/exec';
+var LS_KEY='att_app_key';
+var CHECKIN_LINK='https://reurl.cc/YG64MO';
+var STATUSES=[['present','出席'],['absent','缺席'],['late','遲到'],['leave','請假']];
+var STATUS_LABEL={present:'出席',absent:'缺席',late:'遲到',leave:'請假'};
+
+var app=document.getElementById('app');
+var key='';
+var state=null;
+var tab='roll';
+var selSessionId='';
+var rollSearch='';
+var histEditId='';
+var histSearch='';
+var histFilter='';
+var exportSessionId='';
+var rosterEditNo='';
+var toastTimer=null;
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show');},2600);}
+function pad(n){return (n<10?'0':'')+n;}
+function fmtDate(d){
+  if(!d)return '';
+  var m=String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m)return String(d);
+  var dt=new Date(+m[1],+m[2]-1,+m[3]);
+  var wk=['週日','週一','週二','週三','週四','週五','週六'][dt.getDay()];
+  return m[1]+'-'+m[2]+'-'+m[3]+'（'+wk+'）';
+}
+function fmtDT(t){
+  if(!t||isNaN(Date.parse(t)))return '';
+  var d=new Date(t);
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function toLocalInput(t){
+  if(!t||isNaN(Date.parse(t)))return '';
+  var d=new Date(t);
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function todayStr(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+/* 學期推算：8 月起新學年上學期，2–7 月下學期（115-1 = 2026/8–2027/1） */
+function semesterOf(dateStr){
+  var m=String(dateStr||todayStr()).match(/^(\d{4})-(\d{2})/);
+  if(!m)return '';
+  var y=+m[1],mo=+m[2];
+  if(mo>=8)return (y-1911)+'-1';
+  if(mo===1)return (y-1912)+'-1';
+  return (y-1912)+'-2';
+}
+function isOpen(s){
+  var now=Date.now();
+  var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+  var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  if(!isNaN(end)&&now>end)return false; /* 停止時間硬性截止 */
+  if(s.openForCheckin)return true;
+  if(isNaN(start)&&isNaN(end))return false;
+  if(!isNaN(start)&&now<start)return false;
+  return true;
+}
+function openTimeText(s){
+  if(s.checkinOpenedAt&&!isNaN(Date.parse(s.checkinOpenedAt)))return fmtDT(s.checkinOpenedAt);
+  if(s.checkinStart&&!isNaN(Date.parse(s.checkinStart)))return fmtDT(s.checkinStart);
+  return '未記錄（重新開放後顯示實際時間）';
+}
+function closeTimeText(s){
+  if(s.checkinClosedAt&&!isNaN(Date.parse(s.checkinClosedAt)))return fmtDT(s.checkinClosedAt);
+  if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))return fmtDT(s.checkinEnd);
+  return '未設定（幹部關閉為止）';
+}
+function activeStudents(){
+  return state.students.filter(function(s){return s.active;})
+    .sort(function(a,b){return (a.seq||0)-(b.seq||0);});
+}
+function sortedSessions(){
+  return state.sessions.slice().sort(function(a,b){
+    return String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id));});
+}
+function findSession(id){
+  for(var i=0;i<state.sessions.length;i++)if(state.sessions[i].id===id)return state.sessions[i];
+  return null;
+}
+function recordMap(sessionId){
+  var m={};
+  state.records.forEach(function(r){if(r.sessionId===sessionId)m[r.studentNo]=r.status;});
+  return m;
+}
+function counts(sessionId){
+  var m=recordMap(sessionId),c={present:0,absent:0,late:0,leave:0,none:0};
+  activeStudents().forEach(function(s){c[m[s.studentNo]||'none']++;});
+  return c;
+}
+function countsHtml(sessionId){
+  var c=counts(sessionId);
+  return '<div class="counts">'+STATUSES.map(function(st){
+    return '<span><i class="dot" style="background:var(--'+st[0]+')"></i>'+st[1]+' '+c[st[0]]+'</span>';
+  }).join('')+'<span>未點名 '+c.none+'</span></div>';
+}
+function stuRowHtml(st,map,ctx){
+  var cur=map[st.studentNo]||'';
+  var btns=STATUSES.map(function(s){
+    return '<button data-act="setrec" data-ctx="'+ctx+'" data-no="'+esc(st.studentNo)+
+      '" data-status="'+s[0]+'" class="'+(cur===s[0]?'on-'+s[0]:'')+'">'+s[1]+'</button>';
+  }).join('');
+  return '<div class="stu"><div class="who"><span class="seq">'+esc(st.seq)+'</span> '+esc(st.name)+
+    '<div class="no">'+esc(st.studentNo)+'</div></div><div class="stbtns">'+btns+'</div></div>';
+}
+function filterStudents(list,q,filter,map){
+  q=(q||'').trim();
+  return list.filter(function(st){
+    if(q&&st.name.indexOf(q)<0&&String(st.studentNo).toUpperCase().indexOf(q.toUpperCase())<0)return false;
+    if(filter){
+      var cur=map[st.studentNo]||'none';
+      if(cur!==filter)return false;
+    }
+    return true;
+  });
+}
+/* ---------- 連線 ---------- */
+function call(action,extra){
+  var body=Object.assign({key:key,action:action},extra||{});
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(body)}).then(function(r){return r.json();});
+}
+function reloadState(){
+  return call('getState').then(function(res){
+    if(res.ok&&res.state){state=res.state;}
+    render();
+  }).catch(function(){render();});
+}
+/* 樂觀更新：先改本地畫面，後端回最新 state 對齊；失敗顯示錯誤並重新載入 */
+function mutate(action,extra,msg){
+  var payload=Object.assign({returnState:true},extra||{});
+  return call(action,payload).then(function(res){
+    if(!res.ok){
+      toast('失敗：'+(res.error||'未知錯誤'));
+      return reloadState().then(function(){return res;});
+    }
+    if(res.state)state=res.state;
+    if(msg)toast(msg);
+    render();
+    return res;
+  }).catch(function(){
+    toast('連線失敗，正在重新載入…');
+    return reloadState();
+  });
+}
+function readKey(){
+  var params=new URLSearchParams(location.hash.replace(/^#/,''));
+  key=params.get('k')||localStorage.getItem(LS_KEY)||'';
+  if(params.get('k'))localStorage.setItem(LS_KEY,key);
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+}
+function init(){
+  readKey();
+  if(!key){renderGate();return;}
+  app.innerHTML='<div class="card">連線中…</div>';
+  call('init').then(function(res){
+    if(!res.ok){
+      renderGate(res.error==='unauthorized'?'密鑰不正確，請確認幹部連結完整。':'連線失敗：'+res.error);
+      return;
+    }
+    if(res.role!=='admin'){
+      renderGate('這把密鑰不是幹部密鑰。請使用幹部連結（同學簽到請用簽到頁）。');
+      return;
+    }
+    state=res.state;
+    document.getElementById('tabs').classList.remove('hidden');
+    document.getElementById('headSub').textContent='幹部模式';
+    var ss=sortedSessions();
+    if(!selSessionId&&ss.length)selSessionId=ss[0].id;
+    render();
+  }).catch(function(){renderGate('連不上後端，請確認網路後重新整理。');});
+}
+function renderGate(msg){
+  document.getElementById('tabs').classList.add('hidden');
+  document.getElementById('headSub').textContent='需要幹部連結';
+  app.innerHTML='<div class="card"><h3>需要幹部連結才能存取</h3>'+
+    '<p class="muted">這個點名系統只有持有幹部連結的人能使用。請用幹部連結開啟，或在下方輸入幹部密鑰。</p>'+
+    (msg?'<div class="err">'+esc(msg)+'</div>':'')+
+    '<label>幹部密鑰</label><input id="gKey" type="password" autocomplete="off">'+
+    '<div class="row" style="margin-top:14px"><button class="primary grow" id="gGo">連線</button></div></div>';
+  document.getElementById('gGo').onclick=function(){
+    key=document.getElementById('gKey').value.trim();
+    if(!key){toast('請輸入密鑰');return;}
+    localStorage.setItem(LS_KEY,key);
+    init();
+  };
+}
+document.getElementById('tabs').addEventListener('click',function(e){
+  var b=e.target.closest('button[data-tab]');
+  if(!b)return;
+  tab=b.getAttribute('data-tab');
+  render();
+});
+function render(){
+  if(!state)return;
+  var btns=document.querySelectorAll('#tabs button[data-tab]');
+  btns.forEach(function(b){b.classList.toggle('tab-on',b.getAttribute('data-tab')===tab);});
+  if(tab==='roll')renderRoll();
+  else if(tab==='history')renderHistory();
+  else if(tab==='stats')renderStats();
+  else if(tab==='export')renderExport();
+  else if(tab==='roster')renderRoster();
+  else if(tab==='links')renderLinks();
+}
+
+/* ---------- 點名 ---------- */
+function renderRoll(){
+  var ss=sortedSessions();
+  if(selSessionId&&!findSession(selSessionId))selSessionId=ss.length?ss[0].id:'';
+  if(!selSessionId&&ss.length)selSessionId=ss[0].id;
+  var s=selSessionId?findSession(selSessionId):null;
+  var html='<div class="card"><h3>場次</h3>';
+  if(ss.length){
+    html+='<select id="rollSel">'+ss.map(function(x){
+      return '<option value="'+esc(x.id)+'"'+(x.id===selSessionId?' selected':'')+'>'+
+        esc(x.title)+'（'+fmtDate(x.date)+'）</option>';
+    }).join('')+'</select>';
+  }else{
+    html+='<p class="muted">尚無場次，請先新增。</p>';
+  }
+  html+='<label>新增場次標題</label><input id="newTitle" placeholder="例：中文二甲第一次班會">'+
+    '<div class="row"><div class="grow"><label>日期</label><input id="newDate" type="date" value="'+todayStr()+'"></div>'+
+    '<div class="grow"><label>學期</label><input id="newSem" value="'+semesterOf(todayStr())+'"></div></div>'+
+    '<div class="row" style="margin-top:12px"><button class="primary" id="newGo">新增場次</button>'+
+    '<button id="refreshBtn">重新整理</button></div></div>';
+  if(s){
+    var open=isOpen(s);
+    html+='<div class="card"><h3>'+esc(s.title)+' <span class="'+(open?'openbadge':'closedbadge')+'">'+
+      (open?'簽到開放中':'簽到未開放')+'</span></h3>'+
+      '<div class="muted">'+fmtDate(s.date)+'　學期 '+esc(s.semester||'')+'</div>'+
+      countsHtml(s.id)+
+      '<label>搜尋學生（姓名或學號）</label><input id="rollSearch" value="'+esc(rollSearch)+'" placeholder="輸入姓名或學號">'+
+      '<div class="row" style="margin-top:12px"><button id="allPresent">全員出席</button>'+
+      '<button id="clearMarks">清除標記</button></div>';
+    var map=recordMap(s.id);
+    var list=filterStudents(activeStudents(),rollSearch,'',map);
+    html+=list.length?list.map(function(st){return stuRowHtml(st,map,'roll');}).join('')
+      :'<p class="muted">沒有符合的學生。</p>';
+    html+='</div>';
+    html+='<div class="card"><h3>同學簽到開放控制</h3>'+
+      '<div class="muted">開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s)+'</div>'+
+      '<div class="row" style="margin-top:12px">'+
+      (open?'<button class="danger" id="closeNow">立即關閉</button>'
+           :'<button class="primary" id="openNow">立即開放</button>')+'</div>'+
+      '<div class="row"><div class="grow"><label>排程開始</label>'+
+      '<input id="schStart" type="datetime-local" value="'+toLocalInput(s.checkinStart)+'"></div>'+
+      '<div class="grow"><label>排程結束（停止時間）</label>'+
+      '<input id="schEnd" type="datetime-local" value="'+toLocalInput(s.checkinEnd)+'"></div></div>'+
+      '<p class="muted">排程由後端依時間判斷；停止時間到會硬性截止，手動開放也不例外。</p>'+
+      '<div class="row"><button id="schSave">儲存排程</button><button id="schClear">清除排程</button></div></div>';
+  }
+  app.innerHTML=html;
+  var sel=document.getElementById('rollSel');
+  if(sel)sel.onchange=function(){selSessionId=sel.value;render();};
+  document.getElementById('newDate').onchange=function(){
+    document.getElementById('newSem').value=semesterOf(this.value);
+  };
+  document.getElementById('newGo').onclick=function(){
+    var title=document.getElementById('newTitle').value.trim();
+    if(!title){toast('請填場次標題');return;}
+    mutate('createSession',{title:title,
+      date:document.getElementById('newDate').value||todayStr(),
+      semester:document.getElementById('newSem').value.trim()},'已新增場次')
+      .then(function(res){if(res&&res.session){selSessionId=res.session.id;render();}});
+  };
+  document.getElementById('refreshBtn').onclick=function(){reloadState();toast('已重新整理');};
+  if(!s)return;
+  var search=document.getElementById('rollSearch');
+  search.oninput=function(){
+    rollSearch=search.value;
+    var pos=search.selectionStart;
+    render();
+    var el=document.getElementById('rollSearch');
+    el.focus();el.setSelectionRange(pos,pos);
+  };
+  document.getElementById('allPresent').onclick=function(){
+    activeStudents().forEach(function(st){upsertLocalRecord(s.id,st.studentNo,'present');});
+    render();
+    mutate('setAllPresent',{sessionId:s.id},'已標記全員出席');
+  };
+  document.getElementById('clearMarks').onclick=function(){
+    if(!confirm('清除「'+s.title+'」的全部標記？'))return;
+    state.records=state.records.filter(function(r){return r.sessionId!==s.id;});
+    render();
+    mutate('clearSession',{sessionId:s.id},'已清除標記');
+  };
+  var openBtn=document.getElementById('openNow');
+  if(openBtn)openBtn.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:true},'已開放簽到');};
+  var closeBtn=document.getElementById('closeNow');
+  if(closeBtn)closeBtn.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:false},'已關閉簽到');};
+  document.getElementById('schSave').onclick=function(){
+    var st=document.getElementById('schStart').value;
+    var en=document.getElementById('schEnd').value;
+    mutate('updateSession',{id:s.id,
+      checkinStart:st?new Date(st).toISOString():'',
+      checkinEnd:en?new Date(en).toISOString():''},'排程已儲存');
+  };
+  document.getElementById('schClear').onclick=function(){
+    mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'排程已清除');
+  };
+}
+function upsertLocalRecord(sessionId,studentNo,status){
+  var found=null;
+  state.records.forEach(function(r){
+    if(r.sessionId===sessionId&&r.studentNo===studentNo)found=r;
+  });
+  if(status===null){
+    state.records=state.records.filter(function(r){return r!==found;});
+  }else if(found){found.status=status;}
+  else state.records.push({sessionId:sessionId,studentNo:studentNo,status:status});
+}
+function toggleRecord(sessionId,studentNo,status){
+  var cur=recordMap(sessionId)[studentNo]||'';
+  var next=cur===status?null:status;
+  upsertLocalRecord(sessionId,studentNo,next);
+  render();
+  mutate('setRecord',{sessionId:sessionId,studentNo:studentNo,status:next});
+}
+app.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-act="setrec"]');
+  if(!b)return;
+  var ctx=b.getAttribute('data-ctx');
+  var sessionId=ctx==='roll'?selSessionId:histEditId;
+  if(!sessionId)return;
+  toggleRecord(sessionId,b.getAttribute('data-no'),b.getAttribute('data-status'));
+});
+/* ---------- 歷史 ---------- */
+function renderHistory(){
+  var ss=sortedSessions();
+  if(!ss.length){app.innerHTML='<div class="card">尚無場次。</div>';return;}
+  var groups={},order=[];
+  ss.forEach(function(s){
+    var sem=s.semester||'未分學期';
+    if(!groups[sem]){groups[sem]=[];order.push(sem);}
+    groups[sem].push(s);
+  });
+  order.sort().reverse();
+  var html='';
+  order.forEach(function(sem){
+    html+='<div class="sem">'+esc(sem)+'</div>';
+    groups[sem].forEach(function(s){
+      html+='<div class="card"><h3>'+esc(s.title)+'</h3>'+
+        '<div class="muted">'+fmtDate(s.date)+'</div>'+countsHtml(s.id)+
+        (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
+        '<div class="row" style="margin-top:10px">'+
+        '<button data-hist-edit="'+esc(s.id)+'">'+(histEditId===s.id?'收合編輯':'編輯')+'</button>'+
+        '<button class="danger" data-hist-del="'+esc(s.id)+'">刪除場次</button></div>';
+      if(histEditId===s.id)html+=histEditHtml(s);
+      html+='</div>';
+    });
+  });
+  app.innerHTML=html;
+  app.querySelectorAll('button[data-hist-edit]').forEach(function(b){
+    b.onclick=function(){
+      var id=b.getAttribute('data-hist-edit');
+      histEditId=histEditId===id?'':id;
+      histSearch='';histFilter='';
+      render();
+    };
+  });
+  app.querySelectorAll('button[data-hist-del]').forEach(function(b){
+    b.onclick=function(){
+      var s=findSession(b.getAttribute('data-hist-del'));
+      if(!s)return;
+      if(!confirm('確定刪除場次「'+s.title+'」與其全部紀錄？此動作無法復原。'))return;
+      if(histEditId===s.id)histEditId='';
+      mutate('deleteSession',{id:s.id},'已刪除場次');
+    };
+  });
+  var save=document.getElementById('histSave');
+  if(save){
+    var s=findSession(histEditId);
+    save.onclick=function(){
+      mutate('updateSession',{id:s.id,
+        title:document.getElementById('histTitle').value.trim()||s.title,
+        semester:document.getElementById('histSem').value.trim(),
+        date:document.getElementById('histDate').value||s.date,
+        note:document.getElementById('histNote').value},'已儲存');
+      /* 儲存後不自動關閉編輯面板 */
+    };
+    document.getElementById('histAllPresent').onclick=function(){
+      activeStudents().forEach(function(st){upsertLocalRecord(s.id,st.studentNo,'present');});
+      render();
+      mutate('setAllPresent',{sessionId:s.id},'已標記全員出席');
+    };
+    var hs=document.getElementById('histSearch');
+    hs.oninput=function(){
+      histSearch=hs.value;
+      var pos=hs.selectionStart;
+      render();
+      var el=document.getElementById('histSearch');
+      el.focus();el.setSelectionRange(pos,pos);
+    };
+    document.getElementById('histFilter').onchange=function(){
+      histFilter=this.value;render();
+    };
+  }
+}
+function histEditHtml(s){
+  var map=recordMap(s.id);
+  var list=filterStudents(activeStudents(),histSearch,histFilter,map);
+  var filterOpts=[['','全部狀態'],['present','出席'],['absent','缺席'],['late','遲到'],
+    ['leave','請假'],['none','未點名']].map(function(o){
+      return '<option value="'+o[0]+'"'+(histFilter===o[0]?' selected':'')+'>'+o[1]+'</option>';
+    }).join('');
+  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:6px">'+
+    '<label>標題</label><input id="histTitle" value="'+esc(s.title)+'">'+
+    '<div class="row"><div class="grow"><label>學期</label><input id="histSem" value="'+esc(s.semester||'')+'"></div>'+
+    '<div class="grow"><label>日期</label><input id="histDate" type="date" value="'+esc(String(s.date||'').slice(0,10))+'"></div></div>'+
+    '<label>備註</label><textarea id="histNote" rows="2">'+esc(s.note||'')+'</textarea>'+
+    '<div class="row" style="margin-top:12px"><button class="primary" id="histSave">儲存</button>'+
+    '<button id="histAllPresent">全員出席</button></div>'+
+    '<label>搜尋學生（姓名或學號）</label><input id="histSearch" value="'+esc(histSearch)+'" placeholder="輸入姓名或學號">'+
+    '<label>狀態篩選</label><select id="histFilter">'+filterOpts+'</select>'+
+    (list.length?list.map(function(st){return stuRowHtml(st,map,'history');}).join('')
+      :'<p class="muted">沒有符合的學生。</p>')+'</div>';
+}
+
+/* ---------- 統計 ---------- */
+function renderStats(){
+  var ss=state.sessions;
+  var html='<div class="card"><h3>出席統計</h3>'+
+    '<p class="muted">共 '+ss.length+' 場次。出席率＝（出席＋遲到）÷ 總場次。</p>';
+  activeStudents().forEach(function(st){
+    var c={present:0,absent:0,late:0,leave:0};
+    state.records.forEach(function(r){
+      if(r.studentNo===st.studentNo&&c[r.status]!==undefined)c[r.status]++;
+    });
+    var total=ss.length;
+    var rate=total?Math.round((c.present+c.late)/total*100):0;
+    var marked=c.present+c.absent+c.late+c.leave;
+    var bar=STATUSES.map(function(s){
+      var pct=marked?c[s[0]]/marked*100:0;
+      return '<i class="b-'+s[0]+'" style="width:'+pct+'%"></i>';
+    }).join('');
+    html+='<div style="padding:10px 0;border-bottom:1px solid var(--border)">'+
+      '<div class="row"><span><span class="seq muted">'+esc(st.seq)+'</span> '+esc(st.name)+
+      ' <span class="muted">'+esc(st.studentNo)+'</span></span>'+
+      '<span style="margin-left:auto" class="rate">'+rate+'%</span></div>'+
+      '<div class="bar">'+bar+'</div>'+
+      '<div class="muted">出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+'・請假 '+c.leave+'</div></div>';
+  });
+  html+='</div>';
+  app.innerHTML=html;
+}
+/* ---------- 匯出 ---------- */
+function csvCell(v){
+  v=String(v==null?'':v);
+  return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+}
+function csvText(rows){
+  return rows.map(function(r){return r.map(csvCell).join(',');}).join('\r\n');
+}
+function sessionCsv(s){
+  var map=recordMap(s.id);
+  var rows=[['場次',s.title],['日期',fmtDate(s.date)],['學期',s.semester||''],[],
+    ['序號','學號','姓名','狀態']];
+  activeStudents().forEach(function(st){
+    rows.push([st.seq,st.studentNo,st.name,STATUS_LABEL[map[st.studentNo]]||'未點名']);
+  });
+  return csvText(rows);
+}
+function overallCsv(){
+  var ss=sortedSessions().slice().reverse();
+  var rows=[['序號','學號','姓名'].concat(ss.map(function(s){
+    return s.title+'（'+String(s.date||'').slice(0,10)+'）';
+  })).concat(['出席','缺席','遲到','請假','出席率'])];
+  var maps={};
+  ss.forEach(function(s){maps[s.id]=recordMap(s.id);});
+  activeStudents().forEach(function(st){
+    var c={present:0,absent:0,late:0,leave:0};
+    var cells=ss.map(function(s){
+      var stt=maps[s.id][st.studentNo];
+      if(stt&&c[stt]!==undefined)c[stt]++;
+      return STATUS_LABEL[stt]||'未點名';
+    });
+    var rate=ss.length?Math.round((c.present+c.late)/ss.length*100)+'%':'';
+    rows.push([st.seq,st.studentNo,st.name].concat(cells)
+      .concat([c.present,c.absent,c.late,c.leave,rate]));
+  });
+  return csvText(rows);
+}
+function summaryText(s){
+  var c=counts(s.id);
+  var map=recordMap(s.id);
+  function names(status){
+    return activeStudents().filter(function(st){
+      return (map[st.studentNo]||'none')===status;
+    }).map(function(st){return st.name;}).join('、')||'無';
+  }
+  return s.title+'（'+fmtDate(s.date)+'）\n'+
+    '出席 '+c.present+'、缺席 '+c.absent+'、遲到 '+c.late+'、請假 '+c.leave+'、未點名 '+c.none+'\n'+
+    '缺席：'+names('absent')+'\n遲到：'+names('late')+'\n請假：'+names('leave')+
+    (c.none?'\n未點名：'+names('none'):'');
+}
+function downloadCsv(filename,text){
+  var blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function copyText(text,msg){
+  function done(){toast(msg||'已複製');}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,function(){fallbackCopy(text);done();});
+  }else{fallbackCopy(text);done();}
+}
+function fallbackCopy(text){
+  var ta=document.createElement('textarea');
+  ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');}catch(e){}
+  ta.remove();
+}
+function renderExport(){
+  var ss=sortedSessions();
+  if(!exportSessionId||!findSession(exportSessionId))exportSessionId=ss.length?ss[0].id:'';
+  var s=exportSessionId?findSession(exportSessionId):null;
+  var html='<div class="card"><h3>單場匯出</h3>';
+  if(ss.length){
+    html+='<select id="expSel">'+ss.map(function(x){
+      return '<option value="'+esc(x.id)+'"'+(x.id===exportSessionId?' selected':'')+'>'+
+        esc(x.title)+'（'+fmtDate(x.date)+'）</option>';
+    }).join('')+'</select>';
+  }else html+='<p class="muted">尚無場次。</p>';
+  if(s){
+    html+='<label>CSV 預覽</label><pre class="preview">'+esc(sessionCsv(s))+'</pre>'+
+      '<div class="row"><button class="primary" id="expOne">下載單場 CSV</button>'+
+      '<button id="copySummary">複製摘要文字</button></div>'+
+      '<label>摘要預覽</label><pre class="preview">'+esc(summaryText(s))+'</pre>';
+  }
+  html+='</div><div class="card"><h3>整體匯出</h3>'+
+    '<p class="muted">全部場次與每位學生的出席統計（UTF-8，Excel 可直接開啟）。</p>'+
+    '<label>CSV 預覽</label><pre class="preview">'+esc(overallCsv())+'</pre>'+
+    '<button class="primary" id="expAll">下載整體 CSV</button></div>';
+  app.innerHTML=html;
+  var sel=document.getElementById('expSel');
+  if(sel)sel.onchange=function(){exportSessionId=sel.value;render();};
+  if(s){
+    document.getElementById('expOne').onclick=function(){
+      downloadCsv(s.title+'-'+String(s.date||'').slice(0,10)+'.csv',sessionCsv(s));
+    };
+    document.getElementById('copySummary').onclick=function(){
+      copyText(summaryText(s),'摘要已複製');
+    };
+  }
+  document.getElementById('expAll').onclick=function(){
+    downloadCsv('中文二甲點名總表.csv',overallCsv());
+  };
+}
+
+/* ---------- 名單 ---------- */
+function renderRoster(){
+  var act=activeStudents();
+  var off=state.students.filter(function(s){return !s.active;})
+    .sort(function(a,b){return (a.seq||0)-(b.seq||0);});
+  var editing=rosterEditNo?state.students.filter(function(s){
+    return s.studentNo===rosterEditNo;})[0]:null;
+  var html='<div class="card"><h3>'+(editing?'編輯學生':'新增學生')+'</h3>'+
+    '<div class="row"><div class="grow"><label>序號</label>'+
+    '<input id="rSeq" type="number" value="'+(editing?esc(editing.seq):'')+'"></div>'+
+    '<div class="grow"><label>學號</label>'+
+    '<input id="rNo" value="'+(editing?esc(editing.studentNo):'')+'" style="text-transform:uppercase"></div>'+
+    '<div class="grow"><label>姓名</label>'+
+    '<input id="rName" value="'+(editing?esc(editing.name):'')+'"></div></div>'+
+    '<div class="row" style="margin-top:12px"><button class="primary" id="rSave">'+
+    (editing?'儲存修改':'新增')+'</button>'+
+    (editing?'<button id="rCancel">取消編輯</button>':'')+'</div></div>';
+  html+='<div class="card"><h3>在籍名單（'+act.length+' 人）</h3>'+
+    '<table><tr><th>序號</th><th>姓名</th><th>學號</th><th></th></tr>'+
+    act.map(function(st){
+      return '<tr><td>'+esc(st.seq)+'</td><td>'+esc(st.name)+'</td><td>'+esc(st.studentNo)+'</td>'+
+        '<td><div class="row"><button data-roster-edit="'+esc(st.studentNo)+'">編輯</button>'+
+        '<button class="danger" data-roster-off="'+esc(st.studentNo)+'">移出</button></div></td></tr>';
+    }).join('')+'</table></div>';
+  html+='<div class="card"><h3>已移出名單（'+off.length+' 人）</h3>'+
+    (off.length?'<table><tr><th>序號</th><th>姓名</th><th>學號</th><th></th></tr>'+
+      off.map(function(st){
+        return '<tr><td>'+esc(st.seq)+'</td><td>'+esc(st.name)+'</td><td>'+esc(st.studentNo)+'</td>'+
+          '<td><button data-roster-on="'+esc(st.studentNo)+'">復原</button></td></tr>';
+      }).join('')+'</table>'
+      :'<p class="muted">沒有已移出的學生。移出後歷史紀錄仍保留。</p>')+'</div>';
+  app.innerHTML=html;
+  document.getElementById('rSave').onclick=function(){
+    var seq=parseInt(document.getElementById('rSeq').value,10);
+    var no=document.getElementById('rNo').value.trim().toUpperCase();
+    var name=document.getElementById('rName').value.trim();
+    if(!no||!name){toast('請填學號與姓名');return;}
+    var payload={seq:isNaN(seq)?0:seq,studentNo:no,name:name};
+    if(editing&&editing.studentNo!==no)payload.prevStudentNo=editing.studentNo;
+    rosterEditNo='';
+    mutate('upsertStudent',payload,editing?'已儲存修改':'已新增學生');
+  };
+  var cancel=document.getElementById('rCancel');
+  if(cancel)cancel.onclick=function(){rosterEditNo='';render();};
+  app.querySelectorAll('button[data-roster-edit]').forEach(function(b){
+    b.onclick=function(){rosterEditNo=b.getAttribute('data-roster-edit');render();
+      window.scrollTo(0,0);};
+  });
+  app.querySelectorAll('button[data-roster-off]').forEach(function(b){
+    b.onclick=function(){
+      var no=b.getAttribute('data-roster-off');
+      var st=state.students.filter(function(x){return x.studentNo===no;})[0];
+      if(!confirm('把「'+(st?st.name:no)+'」移出名單？歷史紀錄會保留，之後可復原。'))return;
+      mutate('setStudentActive',{studentNo:no,active:false},'已移出名單');
+    };
+  });
+  app.querySelectorAll('button[data-roster-on]').forEach(function(b){
+    b.onclick=function(){
+      mutate('setStudentActive',{studentNo:b.getAttribute('data-roster-on'),active:true},'已復原');
+    };
+  });
+}
+
+/* ---------- 連結 ---------- */
+function lastEndedSession(){
+  var now=Date.now(),best=null,bestT=-1;
+  state.sessions.forEach(function(s){
+    if(isOpen(s))return;
+    var closed=s.checkinClosedAt?Date.parse(s.checkinClosedAt):NaN;
+    var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+    var t=!isNaN(closed)&&closed<=now?closed:(!isNaN(end)&&end<=now?end:NaN);
+    if(isNaN(t)||t<=bestT)return;
+    bestT=t;best=s;
+  });
+  return best;
+}
+function upcomingSession(){
+  var now=Date.now(),best=null,bestT=Infinity;
+  state.sessions.forEach(function(s){
+    if(isOpen(s))return;
+    var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+    if(isNaN(start)||start<=now||start>=bestT)return;
+    bestT=start;best=s;
+  });
+  return best;
+}
+function renderLinks(){
+  var open=null;
+  state.sessions.forEach(function(s){if(!open&&isOpen(s))open=s;});
+  var html='<div class="card"><h3>同學簽到狀態</h3>';
+  if(open){
+    html+='<p><span class="openbadge">開放中</span> <b>'+esc(open.title)+'</b></p>'+
+      '<div class="muted">日期：'+fmtDate(open.date)+
+      '<br>開放時間：'+openTimeText(open)+
+      '<br>關閉時間：'+closeTimeText(open)+'</div>'+
+      '<p class="muted">如有任何簽到問題或無法進行簽到，請洽中文二甲班代處理及人工簽到，謝謝。</p>';
+  }else{
+    var last=lastEndedSession();
+    var up=upcomingSession();
+    html+='<p><span class="closedbadge">目前沒有開放簽到的場次</span></p>';
+    if(last){
+      html+='<div class="muted">上次開放簽到場次：<b>'+esc(last.title)+'</b>（'+fmtDate(last.date)+'）'+
+        '<br>開放時間：'+openTimeText(last)+
+        '<br>關閉時間：'+closeTimeText(last)+'</div>';
+    }
+    if(up){
+      html+='<div class="muted" style="margin-top:8px">下一場排定開放：<b>'+esc(up.title)+'</b>'+
+        '，'+fmtDT(up.checkinStart)+' 開放'+
+        (up.checkinEnd?'，'+fmtDT(up.checkinEnd)+' 停止':'')+'</div>';
+    }
+    html+='<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p>';
+  }
+  html+='<div class="row"><button id="linksRefresh">重新整理狀態</button></div></div>';
+  var adminLink=location.origin+location.pathname+'#k='+encodeURIComponent(key);
+  html+='<div class="card"><h3>連結</h3>'+
+    '<label>同學簽到短連結（可公開給同學）</label>'+
+    '<input readonly id="checkinLink" value="'+CHECKIN_LINK+'">'+
+    '<div class="row" style="margin-top:8px"><button id="copyCheckin">複製同學簽到連結</button></div>'+
+    '<label>幹部連結（本頁，含密鑰，勿外傳、勿公開）</label>'+
+    '<input readonly id="adminLink" value="'+esc(adminLink)+'">'+
+    '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製幹部連結</button></div>'+
+    '<div class="err">幹部連結含有完整操作權限，請勿貼到公開場合或傳給同學；只有同學簽到短連結可以公開。</div>'+
+    '</div>';
+  html+='<div class="card"><h3>與其他版本互相呼應</h3>'+
+    '<p class="muted">本頁是 Muse 空間版「中文二甲點名系統」的 GitHub 複刻，'+
+    '與空間版、同學簽到頁共用同一個 GAS 後端與試算表資料：'+
+    '在任一邊新增場次、點名、開放簽到，其他邊重新整理後都會看到同一份資料。'+
+    '本頁不取代空間版與簽到頁；簽到排程由 GAS 後端依開始／停止時間判斷，停止時間硬性截止。</p>'+
+    '<div class="row"><button class="danger" id="logoutBtn">清除本機密鑰</button></div></div>';
+  app.innerHTML=html;
+  document.getElementById('linksRefresh').onclick=function(){reloadState();toast('已重新整理');};
+  document.getElementById('copyCheckin').onclick=function(){copyText(CHECKIN_LINK,'同學簽到連結已複製');};
+  document.getElementById('copyAdmin').onclick=function(){copyText(adminLink,'幹部連結已複製，請勿外傳');};
+  document.getElementById('logoutBtn').onclick=function(){
+    if(!confirm('清除這台裝置儲存的幹部密鑰？之後需用幹部連結重新開啟。'))return;
+    localStorage.removeItem(LS_KEY);
+    key='';state=null;
+    renderGate();
+  };
+}
+
+init();
+</script>
+</body>
+</html>
