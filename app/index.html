@@ -26,17 +26,24 @@ body{margin:0;background:var(--bg);color:var(--text);
   font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
   font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
 header{padding:18px 16px 6px;max-width:860px;margin:0 auto}
-header h1{font-size:22px;margin:0}
-header .sub{color:var(--muted);font-size:14px;margin-top:2px}
+.headrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+header h1{font-size:26px;margin:0;font-weight:700}
+header h1 .cnt{color:var(--muted);font-size:17px;font-weight:400;margin-left:6px}
+#headDate{color:var(--muted);font-size:15px;white-space:nowrap}
 main{max-width:860px;margin:0 auto;padding:10px 14px 48px}
-nav#tabs{display:flex;gap:6px;flex-wrap:wrap;max-width:860px;margin:6px auto 0;padding:0 14px}
-nav#tabs button{flex:1 1 auto;min-width:76px}
+nav#tabs{display:flex;gap:2px;flex-wrap:nowrap;overflow-x:auto;max-width:832px;margin:12px 14px 0;
+  padding:5px;background:var(--card);border:1px solid var(--border);border-radius:999px;
+  box-shadow:var(--shadow);scrollbar-width:none}
+@media(min-width:888px){nav#tabs{margin-left:auto;margin-right:auto}}
+nav#tabs::-webkit-scrollbar{display:none}
+nav#tabs button{flex:1 0 auto;border:none;background:transparent;color:var(--muted);
+  border-radius:999px;padding:9px 16px;font-size:16px;white-space:nowrap}
 button{font:inherit;border:1px solid var(--border);background:var(--card);color:var(--text);
   border-radius:var(--radius);padding:9px 14px;cursor:pointer}
 button:active{transform:scale(.98)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
 button.danger{color:var(--absent);border-color:var(--absent)}
-button.tab-on{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+button.tab-on{background:#16283f;border-color:#16283f;color:#fff;font-weight:600}
 button:disabled{opacity:.55;cursor:default}
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
   box-shadow:var(--shadow);padding:16px;margin:12px 0}
@@ -85,12 +92,35 @@ pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;over
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted);font-weight:600;font-size:14px}
+.hero{background:#16283f;border:none;border-radius:24px;color:#fff;padding:26px 22px}
+.hero h2{margin:0 0 10px;font-size:30px;font-weight:700}
+.hero .desc{color:#c3cedb;font-size:15px;margin:0}
+.hero label{color:#e8ecf2;font-size:15px;margin-top:18px}
+.hero input{background:#2a3a4f;border:1px solid #41546c;color:#fff;border-radius:14px;padding:13px 14px}
+.hero input::placeholder{color:#8fa0b5}
+.hero input[type=date]{color-scheme:dark}
+.hero .startbtn{width:100%;background:#c0392b;border:none;color:#fff;font-size:18px;
+  font-weight:700;border-radius:14px;padding:15px;margin-top:22px}
+.recent{font-size:20px;font-weight:700;margin:24px 2px 4px}
+.sesscard{border-radius:18px}
+.sesscard h3{font-size:19px;margin-bottom:4px}
+.sessmeta{color:var(--muted);font-size:14px}
+.sessrow{display:flex;align-items:flex-start;gap:10px}
+.sessrow .grow{min-width:0}
+.editbtn{background:var(--chip);border:none;border-radius:10px;padding:7px 16px;flex:none}
+.ccounts{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:15px}
+.ccounts b{font-weight:700}
+.cc-present{color:var(--present)} .cc-absent{color:var(--absent)}
+.cc-late{color:var(--late)} .cc-leave{color:var(--leave)} .cc-none{color:var(--muted)}
+.sessnote{color:var(--muted);font-size:14px;margin-top:8px;white-space:pre-wrap}
 </style>
 </head>
 <body>
 <header>
-  <h1>中文二甲點名系統</h1>
-  <div class="sub" id="headSub">載入中…</div>
+  <div class="headrow">
+    <h1>中文二甲<span class="cnt" id="headCount"></span></h1>
+    <div id="headDate"></div>
+  </div>
 </header>
 <nav id="tabs" class="hidden">
   <button data-tab="roll">點名</button>
@@ -151,13 +181,13 @@ function toLocalInput(t){
   return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
 }
 function todayStr(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
-/* 學期推算：8 月起新學年上學期，2–7 月下學期（115-1 = 2026/8–2027/1） */
+/* 學期推算：8–11 月上學期，12 月起下學期（2026-09→115-1、2026-12→115-2、2027-07→115-2、2027-08→116-1） */
 function semesterOf(dateStr){
   var m=String(dateStr||todayStr()).match(/^(\d{4})-(\d{2})/);
   if(!m)return '';
   var y=+m[1],mo=+m[2];
-  if(mo>=8)return (y-1911)+'-1';
-  if(mo===1)return (y-1912)+'-1';
+  if(mo>=8&&mo<12)return (y-1911)+'-1';
+  if(mo===12)return (y-1911)+'-2';
   return (y-1912)+'-2';
 }
 function isOpen(s){
@@ -278,7 +308,6 @@ function init(){
     }
     state=res.state;
     document.getElementById('tabs').classList.remove('hidden');
-    document.getElementById('headSub').textContent='幹部模式';
     var ss=sortedSessions();
     if(!selSessionId&&ss.length)selSessionId=ss[0].id;
     render();
@@ -286,7 +315,7 @@ function init(){
 }
 function renderGate(msg){
   document.getElementById('tabs').classList.add('hidden');
-  document.getElementById('headSub').textContent='需要幹部連結';
+  updateHeader();
   app.innerHTML='<div class="card"><h3>需要幹部連結才能存取</h3>'+
     '<p class="muted">這個點名系統只有持有幹部連結的人能使用。請用幹部連結開啟，或在下方輸入幹部密鑰。</p>'+
     (msg?'<div class="err">'+esc(msg)+'</div>':'')+
@@ -305,7 +334,14 @@ document.getElementById('tabs').addEventListener('click',function(e){
   tab=b.getAttribute('data-tab');
   render();
 });
+function updateHeader(){
+  var d=new Date();
+  var wk=['週日','週一','週二','週三','週四','週五','週六'][d.getDay()];
+  document.getElementById('headDate').textContent=(d.getMonth()+1)+'/'+d.getDate()+'（'+wk+'）';
+  document.getElementById('headCount').textContent=state?activeStudents().length+' 人':'';
+}
 function render(){
+  updateHeader();
   if(!state)return;
   var btns=document.querySelectorAll('#tabs button[data-tab]');
   btns.forEach(function(b){b.classList.toggle('tab-on',b.getAttribute('data-tab')===tab);});
@@ -318,100 +354,66 @@ function render(){
 }
 
 /* ---------- 點名 ---------- */
+function fmtMDHM(t){
+  if(!t||isNaN(Date.parse(t)))return '';
+  var d=new Date(t);
+  return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function colorCountsHtml(sessionId){
+  var c=counts(sessionId);
+  return '<div class="ccounts">'+
+    '<span class="cc-present"><b>出</b> '+c.present+'</span>'+
+    '<span class="cc-absent"><b>缺</b> '+c.absent+'</span>'+
+    '<span class="cc-late"><b>遲</b> '+c.late+'</span>'+
+    '<span class="cc-leave"><b>假</b> '+c.leave+'</span>'+
+    '<span class="cc-none"><b>未點</b> '+c.none+'</span></div>';
+}
 function renderRoll(){
   var ss=sortedSessions();
-  if(selSessionId&&!findSession(selSessionId))selSessionId=ss.length?ss[0].id:'';
-  if(!selSessionId&&ss.length)selSessionId=ss[0].id;
-  var s=selSessionId?findSession(selSessionId):null;
-  var html='<div class="card"><h3>場次</h3>';
-  if(ss.length){
-    html+='<select id="rollSel">'+ss.map(function(x){
-      return '<option value="'+esc(x.id)+'"'+(x.id===selSessionId?' selected':'')+'>'+
-        esc(x.title)+'（'+fmtDate(x.date)+'）</option>';
-    }).join('')+'</select>';
-  }else{
-    html+='<p class="muted">尚無場次，請先新增。</p>';
-  }
-  html+='<label>新增場次標題</label><input id="newTitle" placeholder="例：中文二甲第一次班會">'+
-    '<div class="row"><div class="grow"><label>日期</label><input id="newDate" type="date" value="'+todayStr()+'"></div>'+
-    '<div class="grow"><label>學期</label><input id="newSem" value="'+semesterOf(todayStr())+'"></div></div>'+
-    '<div class="row" style="margin-top:12px"><button class="primary" id="newGo">新增場次</button>'+
-    '<button id="refreshBtn">重新整理</button></div></div>';
-  if(s){
-    var open=isOpen(s);
-    html+='<div class="card"><h3>'+esc(s.title)+' <span class="'+(open?'openbadge':'closedbadge')+'">'+
-      (open?'簽到開放中':'簽到未開放')+'</span></h3>'+
-      '<div class="muted">'+fmtDate(s.date)+'　學期 '+esc(s.semester||'')+'</div>'+
-      countsHtml(s.id)+
-      '<label>搜尋學生（姓名或學號）</label><input id="rollSearch" value="'+esc(rollSearch)+'" placeholder="輸入姓名或學號">'+
-      '<div class="row" style="margin-top:12px"><button id="allPresent">全員出席</button>'+
-      '<button id="clearMarks">清除標記</button></div>';
-    var map=recordMap(s.id);
-    var list=filterStudents(activeStudents(),rollSearch,'',map);
-    html+=list.length?list.map(function(st){return stuRowHtml(st,map,'roll');}).join('')
-      :'<p class="muted">沒有符合的學生。</p>';
-    html+='</div>';
-    html+='<div class="card"><h3>同學簽到開放控制</h3>'+
-      '<div class="muted">開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s)+'</div>'+
-      '<div class="row" style="margin-top:12px">'+
-      (open?'<button class="danger" id="closeNow">立即關閉</button>'
-           :'<button class="primary" id="openNow">立即開放</button>')+'</div>'+
-      '<div class="row"><div class="grow"><label>排程開始</label>'+
-      '<input id="schStart" type="datetime-local" value="'+toLocalInput(s.checkinStart)+'"></div>'+
-      '<div class="grow"><label>排程結束（停止時間）</label>'+
-      '<input id="schEnd" type="datetime-local" value="'+toLocalInput(s.checkinEnd)+'"></div></div>'+
-      '<p class="muted">排程由後端依時間判斷；停止時間到會硬性截止，手動開放也不例外。</p>'+
-      '<div class="row"><button id="schSave">儲存排程</button><button id="schClear">清除排程</button></div></div>';
-  }
+  var act=activeStudents().length;
+  var html='<div class="card hero"><h2>開始一次點名</h2>'+
+    '<p class="desc">標題可填課程名稱；建立後逐一標選出席、缺席、遲到、請假。</p>'+
+    '<label>課程／場次標題</label><input id="newTitle" placeholder="例：民間文學">'+
+    '<div class="row"><div class="grow"><label>日期</label>'+
+    '<input id="newDate" type="date" value="'+todayStr()+'"></div>'+
+    '<div class="grow"><label>學期</label>'+
+    '<input id="newSem" value="'+semesterOf(todayStr())+'"></div></div>'+
+    '<button class="startbtn" id="newGo">開始點名</button></div>';
+  html+='<div class="recent">最近場次</div>';
+  if(!ss.length)html+='<div class="card"><p class="muted">尚無場次。</p></div>';
+  ss.forEach(function(s){
+    var meta=(s.semester?esc(s.semester)+' 學期 · ':'')+fmtDate(s.date)+
+      ' · 應到 '+act+(s.updatedAt?' · 最後修改 '+fmtMDHM(s.updatedAt):'');
+    html+='<div class="card sesscard"><div class="sessrow"><div class="grow">'+
+      '<h3>'+esc(s.title)+'</h3><div class="sessmeta">'+meta+'</div></div>'+
+      '<button class="editbtn" data-recent-edit="'+esc(s.id)+'">編輯</button></div>'+
+      colorCountsHtml(s.id)+
+      (s.note?'<div class="sessnote">備註：'+esc(s.note)+'</div>':'')+'</div>';
+  });
   app.innerHTML=html;
-  var sel=document.getElementById('rollSel');
-  if(sel)sel.onchange=function(){selSessionId=sel.value;render();};
   document.getElementById('newDate').onchange=function(){
     document.getElementById('newSem').value=semesterOf(this.value);
   };
   document.getElementById('newGo').onclick=function(){
     var title=document.getElementById('newTitle').value.trim();
-    if(!title){toast('請填場次標題');return;}
+    if(!title){toast('請填課程／場次標題');return;}
     mutate('createSession',{title:title,
       date:document.getElementById('newDate').value||todayStr(),
-      semester:document.getElementById('newSem').value.trim()},'已新增場次')
-      .then(function(res){if(res&&res.session){selSessionId=res.session.id;render();}});
+      semester:document.getElementById('newSem').value.trim()},'已建立場次')
+      .then(function(res){
+        if(res&&res.session){
+          tab='history';histEditId=res.session.id;histSearch='';histFilter='';
+          render();window.scrollTo(0,0);
+        }
+      });
   };
-  document.getElementById('refreshBtn').onclick=function(){reloadState();toast('已重新整理');};
-  if(!s)return;
-  var search=document.getElementById('rollSearch');
-  search.oninput=function(){
-    rollSearch=search.value;
-    var pos=search.selectionStart;
-    render();
-    var el=document.getElementById('rollSearch');
-    el.focus();el.setSelectionRange(pos,pos);
-  };
-  document.getElementById('allPresent').onclick=function(){
-    activeStudents().forEach(function(st){upsertLocalRecord(s.id,st.studentNo,'present');});
-    render();
-    mutate('setAllPresent',{sessionId:s.id},'已標記全員出席');
-  };
-  document.getElementById('clearMarks').onclick=function(){
-    if(!confirm('清除「'+s.title+'」的全部標記？'))return;
-    state.records=state.records.filter(function(r){return r.sessionId!==s.id;});
-    render();
-    mutate('clearSession',{sessionId:s.id},'已清除標記');
-  };
-  var openBtn=document.getElementById('openNow');
-  if(openBtn)openBtn.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:true},'已開放簽到');};
-  var closeBtn=document.getElementById('closeNow');
-  if(closeBtn)closeBtn.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:false},'已關閉簽到');};
-  document.getElementById('schSave').onclick=function(){
-    var st=document.getElementById('schStart').value;
-    var en=document.getElementById('schEnd').value;
-    mutate('updateSession',{id:s.id,
-      checkinStart:st?new Date(st).toISOString():'',
-      checkinEnd:en?new Date(en).toISOString():''},'排程已儲存');
-  };
-  document.getElementById('schClear').onclick=function(){
-    mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'排程已清除');
-  };
+  app.querySelectorAll('button[data-recent-edit]').forEach(function(b){
+    b.onclick=function(){
+      tab='history';histEditId=b.getAttribute('data-recent-edit');
+      histSearch='';histFilter='';
+      render();window.scrollTo(0,0);
+    };
+  });
 }
 function upsertLocalRecord(sessionId,studentNo,status){
   var found=null;
@@ -433,10 +435,8 @@ function toggleRecord(sessionId,studentNo,status){
 app.addEventListener('click',function(e){
   var b=e.target.closest('button[data-act="setrec"]');
   if(!b)return;
-  var ctx=b.getAttribute('data-ctx');
-  var sessionId=ctx==='roll'?selSessionId:histEditId;
-  if(!sessionId)return;
-  toggleRecord(sessionId,b.getAttribute('data-no'),b.getAttribute('data-status'));
+  if(!histEditId)return;
+  toggleRecord(histEditId,b.getAttribute('data-no'),b.getAttribute('data-status'));
 });
 /* ---------- 歷史 ---------- */
 function renderHistory(){
@@ -508,6 +508,20 @@ function renderHistory(){
     document.getElementById('histFilter').onchange=function(){
       histFilter=this.value;render();
     };
+    var hOpen=document.getElementById('histOpenNow');
+    if(hOpen)hOpen.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:true},'已開放簽到');};
+    var hClose=document.getElementById('histCloseNow');
+    if(hClose)hClose.onclick=function(){mutate('setOpenSession',{sessionId:s.id,open:false},'已關閉簽到');};
+    document.getElementById('histSchSave').onclick=function(){
+      var st=document.getElementById('histSchStart').value;
+      var en=document.getElementById('histSchEnd').value;
+      mutate('updateSession',{id:s.id,
+        checkinStart:st?new Date(st).toISOString():'',
+        checkinEnd:en?new Date(en).toISOString():''},'排程已儲存');
+    };
+    document.getElementById('histSchClear').onclick=function(){
+      mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'排程已清除');
+    };
   }
 }
 function histEditHtml(s){
@@ -524,6 +538,20 @@ function histEditHtml(s){
     '<label>備註</label><textarea id="histNote" rows="2">'+esc(s.note||'')+'</textarea>'+
     '<div class="row" style="margin-top:12px"><button class="primary" id="histSave">儲存</button>'+
     '<button id="histAllPresent">全員出席</button></div>'+
+    '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:6px">'+
+    '<label>同學簽到開放控制</label>'+
+    '<div class="muted">狀態：'+(isOpen(s)?'簽到開放中':'簽到未開放')+
+    '<br>開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s)+'</div>'+
+    '<div class="row" style="margin-top:10px">'+
+    (isOpen(s)?'<button class="danger" id="histCloseNow">立即關閉</button>'
+              :'<button class="primary" id="histOpenNow">立即開放</button>')+'</div>'+
+    '<div class="row"><div class="grow"><label>排程開始</label>'+
+    '<input id="histSchStart" type="datetime-local" value="'+toLocalInput(s.checkinStart)+'"></div>'+
+    '<div class="grow"><label>排程結束（停止時間）</label>'+
+    '<input id="histSchEnd" type="datetime-local" value="'+toLocalInput(s.checkinEnd)+'"></div></div>'+
+    '<p class="muted">排程由 GAS 後端依時間判斷；停止時間到會硬性截止，手動開放也不例外。</p>'+
+    '<div class="row"><button id="histSchSave">儲存排程</button>'+
+    '<button id="histSchClear">清除排程</button></div></div>'+
     '<label>搜尋學生（姓名或學號）</label><input id="histSearch" value="'+esc(histSearch)+'" placeholder="輸入姓名或學號">'+
     '<label>狀態篩選</label><select id="histFilter">'+filterOpts+'</select>'+
     (list.length?list.map(function(st){return stuRowHtml(st,map,'history');}).join('')
