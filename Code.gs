@@ -12,7 +12,7 @@
 
 var SHEETS = {
   students: ['seq', 'studentNo', 'name', 'active', 'updatedAt'],
-  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'checkinStart', 'checkinEnd', 'createdAt', 'updatedAt'],
+  sessions: ['id', 'title', 'date', 'semester', 'note', 'openForCheckin', 'checkinStart', 'checkinEnd', 'checkinOpenedAt', 'checkinClosedAt', 'createdAt', 'updatedAt'],
   records: ['sessionId', 'studentNo', 'status', 'updatedAt']
 };
 var STATUSES = ['present', 'absent', 'late', 'leave'];
@@ -93,6 +93,8 @@ function normalizeSession_(r) {
     openForCheckin: r.openForCheckin === true || String(r.openForCheckin).toLowerCase() === 'true',
     checkinStart: formatDateTime_(r.checkinStart),
     checkinEnd: formatDateTime_(r.checkinEnd),
+    checkinOpenedAt: formatDateTime_(r.checkinOpenedAt),
+    checkinClosedAt: formatDateTime_(r.checkinClosedAt),
     createdAt: String(r.createdAt || ''),
     updatedAt: formatDateTime_(r.updatedAt)
   };
@@ -165,7 +167,8 @@ function doPost(e) {
         var open = openSession_(ss);
         return jsonOut_({
           ok: true, role: role, openSession: open,
-          upcomingSession: open ? null : upcomingSession_(ss)
+          upcomingSession: open ? null : upcomingSession_(ss),
+          lastSession: open ? null : lastSession_(ss)
         });
       }
       if (action === 'checkin') {
@@ -201,7 +204,8 @@ function openSession_(ss) {
       var s = sessions[i];
       return {
         id: s.id, title: s.title, date: s.date, semester: s.semester,
-        checkinStart: s.checkinStart, checkinEnd: s.checkinEnd
+        checkinStart: s.checkinStart, checkinEnd: s.checkinEnd,
+        checkinOpenedAt: s.checkinOpenedAt, checkinClosedAt: s.checkinClosedAt
       };
     }
   }
@@ -217,8 +221,30 @@ function upcomingSession_(ss) {
     var start = s.checkinStart ? Date.parse(s.checkinStart) : NaN;
     if (isNaN(start) || start <= now) return;
     if (!best || start < Date.parse(best.checkinStart)) {
-      best = { title: s.title, date: s.date, checkinStart: s.checkinStart };
+      best = { title: s.title, date: s.date, checkinStart: s.checkinStart, checkinEnd: s.checkinEnd };
     }
+  });
+  return best;
+}
+
+/** 沒有開放中場次時，找上次已結束的簽到場次（手動關閉或排程停止時間已過）。 */
+function lastSession_(ss) {
+  var sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+  var now = Date.now();
+  var best = null, bestT = -1;
+  sessions.forEach(function (s) {
+    if (isOpen_(s, new Date(now))) return;
+    var closed = s.checkinClosedAt ? Date.parse(s.checkinClosedAt) : NaN;
+    var end = s.checkinEnd ? Date.parse(s.checkinEnd) : NaN;
+    var t = !isNaN(closed) && closed <= now ? closed
+      : (!isNaN(end) && end <= now ? end : NaN);
+    if (isNaN(t) || t <= bestT) return;
+    bestT = t;
+    best = {
+      title: s.title, date: s.date, semester: s.semester,
+      checkinStart: s.checkinStart, checkinEnd: s.checkinEnd,
+      checkinOpenedAt: s.checkinOpenedAt, checkinClosedAt: s.checkinClosedAt
+    };
   });
   return best;
 }
@@ -272,6 +298,8 @@ function adminAction_(ss, action, body) {
         openForCheckin: false,
         checkinStart: '',
         checkinEnd: '',
+        checkinOpenedAt: '',
+        checkinClosedAt: '',
         createdAt: new Date().toISOString(),
         updatedAt: body.updatedAt ? String(body.updatedAt) : new Date().toISOString()
       };
@@ -289,6 +317,8 @@ function adminAction_(ss, action, body) {
           if (body.note !== undefined) x.note = String(body.note);
           if (body.checkinStart !== undefined) x.checkinStart = formatDateTime_(body.checkinStart);
           if (body.checkinEnd !== undefined) x.checkinEnd = formatDateTime_(body.checkinEnd);
+          if (body.checkinOpenedAt !== undefined) x.checkinOpenedAt = formatDateTime_(body.checkinOpenedAt);
+          if (body.checkinClosedAt !== undefined) x.checkinClosedAt = formatDateTime_(body.checkinClosedAt);
           if (body.openForCheckin !== undefined) x.openForCheckin = !!body.openForCheckin;
           x.updatedAt = body.updatedAt ? String(body.updatedAt) : new Date().toISOString();
         }
@@ -309,11 +339,23 @@ function adminAction_(ss, action, body) {
       // 手動開/關。關閉時同時清除該場排程，避免排程又自動開；
       // 開啟時若停止時間已過，清除停止時間，否則會被強制停止擋下。
       sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+      var nowIso = new Date().toISOString();
       sessions.forEach(function (x) {
         var target = x.id === String(body.sessionId);
+        var wasOpen = isOpen_(x, new Date());
         x.openForCheckin = !!body.open && target;
-        if (target && !body.open) { x.checkinStart = ''; x.checkinEnd = ''; }
-        if (target && body.open && x.checkinEnd && Date.parse(x.checkinEnd) <= Date.now()) {
+        if (target && body.open) {
+          x.checkinOpenedAt = nowIso;
+          x.checkinClosedAt = '';
+          if (x.checkinEnd && Date.parse(x.checkinEnd) <= Date.now()) {
+            x.checkinStart = ''; x.checkinEnd = '';
+          }
+        }
+        if (target && !body.open) {
+          if (wasOpen) {
+            if (!x.checkinOpenedAt && x.checkinStart) x.checkinOpenedAt = x.checkinStart;
+            x.checkinClosedAt = nowIso;
+          }
           x.checkinStart = ''; x.checkinEnd = '';
         }
       });

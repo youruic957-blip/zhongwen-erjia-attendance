@@ -85,7 +85,7 @@
 'use strict';
 var LS_API='att_api', LS_KEY='att_key', LS_CK='att_checkin_key';
 var DEFAULT_API='https://script.google.com/macros/s/AKfycbyQMonQLNzqcRoLpR4xbzamQxlEXb2FCHLF7yCk-lDzBRwcpat_q8UqKyVHef1R-KtI/exec';
-var api='', key='', role=null, state=null, openSession=null, upcomingSession=null;
+var api='', key='', role=null, state=null, openSession=null, upcomingSession=null, lastSession=null;
 var tab='sessions', curSessionId=null, searchQ='', statusFilter='all', statsSemester='all';
 var STATUS={present:'出席',absent:'缺席',late:'遲到',leave:'請假'};
 var SEMESTERS=['115-1','115-2','116-1'];
@@ -173,7 +173,7 @@ function init(){
     role=res.role;
     if(role==='admin'){state=res.state;document.getElementById('tabs').classList.remove('hidden');
       document.getElementById('headSub').textContent='管理員模式';render();}
-    else{openSession=res.openSession;upcomingSession=res.upcomingSession||null;
+    else{openSession=res.openSession;upcomingSession=res.upcomingSession||null;lastSession=res.lastSession||null;
       if(openSession&&openSession.checkinEnd&&Date.parse(openSession.checkinEnd)<=Date.now())openSession=null;
       document.getElementById('headSub').textContent='同學簽到';renderCheckin();}
   }).catch(function(){renderGate('連不上後端，請確認連結是否完整。');});
@@ -196,6 +196,20 @@ function renderGate(msg){
 }
 
 /* ---------- 簽到（同學） ---------- */
+function checkinOpenTimeText(s){
+  var t=s&&(s.checkinOpenedAt||s.checkinStart);
+  return t&&!isNaN(Date.parse(t))?fmtDT(t):'管理員手動開放';
+}
+function checkinCloseTimeText(s){
+  var t=s&&(s.checkinClosedAt||s.checkinEnd);
+  return t&&!isNaN(Date.parse(t))?fmtDT(t):'未設定（管理員關閉為止）';
+}
+function lastSessionHtml(){
+  if(!lastSession)return '';
+  return '<div class="muted" style="margin-top:12px">上次開放簽到場次：'+esc(lastSession.title)+
+    '（'+fmtDate(lastSession.date)+'）<br>開放時間：'+checkinOpenTimeText(lastSession)+
+    '<br>關閉時間：'+checkinCloseTimeText(lastSession)+'</div>';
+}
 function renderCheckin(doneName){
   if(doneName){
     app.innerHTML='<div class="okmsg"><div style="font-size:34px">✓</div>'+
@@ -207,17 +221,19 @@ function renderCheckin(doneName){
     var msg=upcomingSession?
       '下一場簽到將於 '+fmtDT(upcomingSession.checkinStart)+' 開放（'+esc(upcomingSession.title)+'），請於開放時間再重新整理。':
       '目前沒有開放簽到的場次，請等管理員開啟後再重新整理。';
-    app.innerHTML='<div class="card">'+msg+'</div>'+
+    app.innerHTML='<div class="card">'+msg+lastSessionHtml()+
+      '<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p></div>'+
       '<button class="primary" onclick="init()">重新整理</button>';
     return;
   }
   app.innerHTML='<div class="card"><h3 style="margin-top:0">'+esc(openSession.title)+'</h3>'+
     '<div class="muted">'+fmtDate(openSession.date)+
-    (openSession.checkinEnd&&!isNaN(Date.parse(openSession.checkinEnd))?
-      '　簽到至 '+fmtDT(openSession.checkinEnd)+' 停止':'')+'</div>'+
+    '<br>開放時間：'+checkinOpenTimeText(openSession)+
+    '<br>關閉時間：'+checkinCloseTimeText(openSession)+'</div>'+
     '<label>姓名</label><input id="cName" autocomplete="name">'+
     '<label>學號</label><input id="cNo" autocomplete="off" style="text-transform:uppercase">'+
-    '<p class="muted">姓名與學號須相符，代簽無效。</p><div id="cErr"></div>'+
+    '<p class="muted">姓名與學號須相符，代簽無效。</p>'+
+    '<p class="muted">如有任何簽到問題或無法進行簽到，請洽中文二甲班代處理及人工簽到，謝謝。</p><div id="cErr"></div>'+
     '<button class="primary" style="width:100%" id="cGo">簽到</button></div>';
   document.getElementById('cGo').onclick=function(){
     var btn=this;btn.disabled=true;
