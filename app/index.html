@@ -113,6 +113,35 @@ th{color:var(--muted);font-weight:600;font-size:14px}
 .cc-present{color:var(--present)} .cc-absent{color:var(--absent)}
 .cc-late{color:var(--late)} .cc-leave{color:var(--leave)} .cc-none{color:var(--muted)}
 .sessnote{color:var(--muted);font-size:14px;margin-top:8px;white-space:pre-wrap}
+
+.pvtoggle{display:flex;justify-content:space-between;align-items:center;width:100%;
+  background:var(--chip);border:none;border-radius:var(--radius);padding:10px 14px;
+  margin-top:12px;font-size:15px;font-weight:600;text-align:left}
+.pvchev{color:var(--muted);font-size:14px;font-weight:400;white-space:nowrap}
+.pvwrap{margin-top:10px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.pvtitle{background:#16283f;color:#fff;font-weight:700;font-size:17px;text-align:center;padding:10px}
+.pvsub{background:#e8edf3;color:#16283f;font-weight:600;font-size:14px;text-align:center;padding:6px 10px}
+@media (prefers-color-scheme: dark){.pvsub{background:#2a3a4f;color:#e8ecf2}}
+.pvscroll{overflow:auto;max-height:420px}
+table.pvtable{border-collapse:collapse;font-size:14px;min-width:100%}
+.pvtable th{background:#16283f;color:#fff;font-weight:700;text-align:center;
+  padding:8px 10px;border:1px solid var(--border);white-space:nowrap;position:sticky;top:0}
+.pvtable td{padding:7px 10px;border:1px solid var(--border);white-space:nowrap;text-align:center}
+.pvtable td.pv-left,.pvtable td.pv-bold{text-align:left}
+.pvtable td.pv-present{background:#d9ede7;color:#0e7c66;font-weight:700}
+.pvtable td.pv-absent{background:#f9dedc;color:#c0392b;font-weight:700}
+.pvtable td.pv-late{background:#f7ead0;color:#8a5a12;font-weight:700}
+.pvtable td.pv-leave{background:#e6e0f2;color:#6b5b95;font-weight:700}
+.pvtable td.pv-none{background:var(--chip);color:var(--muted)}
+.pvtable td.pv-count{background:#e8edf3;color:#16283f;font-weight:700}
+@media (prefers-color-scheme: dark){
+  .pvtable td.pv-present{background:#17352d;color:#2aa88c}
+  .pvtable td.pv-absent{background:#3d1f1c;color:#e0655a}
+  .pvtable td.pv-late{background:#3a2f16;color:#d9a441}
+  .pvtable td.pv-leave{background:#2c2742;color:#a08fc7}
+  .pvtable td.pv-count{background:#2a3a4f;color:#e8ecf2}
+}
+.pvtable tr.pvblank td{height:10px;padding:0;border:none}
 </style>
 </head>
 <body>
@@ -154,6 +183,8 @@ var histEditId='';
 var histSearch='';
 var histFilter='';
 var exportSessionId='';
+var exportSemester='';
+var previewOpen={};
 var rosterEditNo='';
 var toastTimer=null;
 
@@ -585,42 +616,275 @@ function renderStats(){
   html+='</div>';
   app.innerHTML=html;
 }
-/* ---------- 匯出 ---------- */
-function csvCell(v){
-  v=String(v==null?'':v);
-  return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+/* ---------- 匯出（Excel .xlsx） ---------- */
+/* XLSX-BEGIN */
+/* 原生 JS 產生 .xlsx：stored（無壓縮）ZIP + SpreadsheetML，不用外部函式庫。
+   sheet 模型：{name,title,subtitle,headers,rows,widths,freezeRows,freezeCols,merges,landscape}
+   cell：{v:值,k:樣式}，k 可為 title/subtitle/header/center/left/num/pct/
+   present/absent/late/leave/none/bold；純值視為一般文字。 */
+var XLSX_STYLES={
+  /* [fontId, fillId, borderId, numFmtId, alignment] */
+  plain:[0,0,1,0,'left'], center:[0,0,1,0,'center'], left:[0,0,1,0,'left'],
+  num:[0,0,1,0,'center'], pct:[0,0,1,164,'center'], bold:[3,0,1,0,'left'],
+  title:[1,2,1,0,'center'], subtitle:[5,8,1,0,'center'], header:[2,2,1,0,'center'],
+  present:[6,3,1,0,'center'], absent:[7,4,1,0,'center'],
+  late:[8,5,1,0,'center'], leave:[9,6,1,0,'center'], none:[10,7,1,0,'center'],
+  count:[3,8,1,0,'center']
+};
+function xlsxEsc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
-function csvText(rows){
-  return rows.map(function(r){return r.map(csvCell).join(',');}).join('\r\n');
+function xlsxColName(n){ /* 1 -> A */
+  var s='';
+  while(n>0){var m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}
+  return s;
 }
-function sessionCsv(s){
-  var map=recordMap(s.id);
-  var rows=[['場次',s.title],['日期',fmtDate(s.date)],['學期',s.semester||''],[],
-    ['序號','學號','姓名','狀態']];
-  activeStudents().forEach(function(st){
-    rows.push([st.seq,st.studentNo,st.name,STATUS_LABEL[map[st.studentNo]]||'未點名']);
+function xlsxStylesXml(){
+  var fonts=[
+    '<font><sz val="11"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="15"/><color rgb="FFFFFFFF"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><name val="Microsoft JhengHei"/></font>',
+    '<font><sz val="11"/><color rgb="FF667085"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF16283F"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF0E7C66"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FFC0392B"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF8A5A12"/><name val="Microsoft JhengHei"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF6B5B95"/><name val="Microsoft JhengHei"/></font>',
+    '<font><sz val="11"/><color rgb="FF667085"/><name val="Microsoft JhengHei"/></font>'
+  ];
+  var fills=['<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>']
+    .concat(['16283F','D9EDE7','F9DEDC','F7EAD0','E6E0F2','F2F4F7','E8EDF3'].map(function(c){
+      return '<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/>'+
+        '<bgColor rgb="FF'+c+'"/></patternFill></fill>';
+    }));
+  var thin='<border><left style="thin"><color rgb="FFD9DEE6"/></left>'+
+    '<right style="thin"><color rgb="FFD9DEE6"/></right>'+
+    '<top style="thin"><color rgb="FFD9DEE6"/></top>'+
+    '<bottom style="thin"><color rgb="FFD9DEE6"/></bottom></border>';
+  var keys=Object.keys(XLSX_STYLES);
+  var xfs=keys.map(function(k){
+    var s=XLSX_STYLES[k];
+    var al=s[4]==='center'
+      ?'<alignment horizontal="center" vertical="center" wrapText="1"/>'
+      :'<alignment vertical="center" wrapText="1"/>';
+    return '<xf numFmtId="'+s[3]+'" fontId="'+s[0]+'" fillId="'+s[1]+'" borderId="'+s[2]+
+      '" xfId="0" applyNumberFormat="'+(s[3]?'1':'0')+'" applyFont="1" applyFill="1" '+
+      'applyBorder="1" applyAlignment="1">'+al+'</xf>';
   });
-  return csvText(rows);
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>'+
+    '<fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts>'+
+    '<fills count="'+fills.length+'">'+fills.join('')+'</fills>'+
+    '<borders count="2"><border/>'+thin+'</borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs>'+
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'+
+    '</styleSheet>';
 }
-function overallCsv(){
-  var ss=sortedSessions().slice().reverse();
-  var rows=[['序號','學號','姓名'].concat(ss.map(function(s){
-    return s.title+'（'+String(s.date||'').slice(0,10)+'）';
-  })).concat(['出席','缺席','遲到','請假','出席率'])];
+function xlsxStyleIndex(k){
+  var keys=Object.keys(XLSX_STYLES);
+  var i=keys.indexOf(k||'plain');
+  return i<0?0:i;
+}
+function xlsxSheetXml(sheet){
+  var ncols=sheet.headers.length;
+  var lastCol=xlsxColName(ncols);
+  var rowsXml=[];
+  var r=0;
+  function cellXml(c,ref){
+    if(c==null)c={v:''};
+    if(typeof c!=='object')c={v:c};
+    var s=xlsxStyleIndex(c.k);
+    if(c.v===''||c.v==null)return '<c r="'+ref+'" s="'+s+'"/>';
+    if(typeof c.v==='number')
+      return '<c r="'+ref+'" s="'+s+'"><v>'+c.v+'</v></c>';
+    return '<c r="'+ref+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+
+      xlsxEsc(c.v)+'</t></is></c>';
+  }
+  function rowXml(cells,height){
+    r++;
+    var cs=[];
+    for(var i=0;i<ncols;i++)cs.push(cellXml(cells[i],xlsxColName(i+1)+r));
+    return '<row r="'+r+'"'+(height?' ht="'+height+'" customHeight="1"':'')+'>'+cs.join('')+'</row>';
+  }
+  if(sheet.title)rowsXml.push(rowXml([{v:sheet.title,k:'title'}],30));
+  if(sheet.subtitle)rowsXml.push(rowXml([{v:sheet.subtitle,k:'subtitle'}],22));
+  rowsXml.push(rowXml(sheet.headers.map(function(h){return {v:h,k:'header'};}),34));
+  sheet.rows.forEach(function(row){rowsXml.push(rowXml(row,20));});
+  var merges=[];
+  var titleRows=(sheet.title?1:0)+(sheet.subtitle?1:0);
+  for(var i=1;i<=titleRows;i++)merges.push('A'+i+':'+lastCol+i);
+  (sheet.merges||[]).forEach(function(m){merges.push(m);});
+  var fr=sheet.freezeRows||0,fc=sheet.freezeCols||0;
+  var pane='';
+  if(fr||fc){
+    pane='<pane '+(fc?'xSplit="'+fc+'" ':'')+(fr?'ySplit="'+fr+'" ':'')+
+      'topLeftCell="'+xlsxColName(fc+1)+(fr+1)+'" activePane="'+
+      (fr&&fc?'bottomRight':(fr?'bottomLeft':'topRight'))+'" state="frozen"/>';
+  }
+  var cols=sheet.widths.map(function(w,i){
+    return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>';
+  }).join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'+
+    '<sheetViews><sheetView workbookViewId="0">'+pane+
+    '<selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>'+
+    '<sheetFormatPr defaultRowHeight="15"/>'+
+    '<cols>'+cols+'</cols>'+
+    '<sheetData>'+rowsXml.join('')+'</sheetData>'+
+    (merges.length?'<mergeCells count="'+merges.length+'">'+
+      merges.map(function(m){return '<mergeCell ref="'+m+'"/>';}).join('')+'</mergeCells>':'')+
+    '<pageSetup orientation="'+(sheet.landscape?'landscape':'portrait')+
+    '" paperSize="9" fitToWidth="1" fitToHeight="0"/>'+
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'+
+    '</worksheet>';
+}
+var XLSX_CRC_TABLE=null;
+function xlsxCrc32(bytes){
+  if(!XLSX_CRC_TABLE){
+    XLSX_CRC_TABLE=[];
+    for(var n=0;n<256;n++){
+      var c=n;
+      for(var k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+      XLSX_CRC_TABLE[n]=c>>>0;
+    }
+  }
+  var crc=0xFFFFFFFF;
+  for(var i=0;i<bytes.length;i++)
+    crc=XLSX_CRC_TABLE[(crc^bytes[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function xlsxZip(files){ /* files:[{name,text}] -> Uint8Array（stored） */
+  var enc=new TextEncoder();
+  var chunks=[],central=[],offset=0;
+  function u16(v){return [v&255,(v>>8)&255];}
+  function u32(v){return [v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];}
+  files.forEach(function(f){
+    var name=enc.encode(f.name),data=enc.encode(f.text),crc=xlsxCrc32(data);
+    var local=[].concat(u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),
+      u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0));
+    chunks.push(new Uint8Array(local),name,data);
+    var cen=[].concat(u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),
+      u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),
+      u16(0),u16(0),u32(0),u32(offset));
+    central.push(new Uint8Array(cen),name);
+    offset+=local.length+name.length+data.length;
+  });
+  var cenSize=central.reduce(function(a,c){return a+c.length;},0);
+  var end=new Uint8Array([].concat(u32(0x06054b50),u16(0),u16(0),
+    u16(files.length),u16(files.length),u32(cenSize),u32(offset),u16(0)));
+  var total=offset+cenSize+end.length,out=new Uint8Array(total),pos=0;
+  chunks.concat(central,[end]).forEach(function(c){out.set(c,pos);pos+=c.length;});
+  return out;
+}
+function buildXlsx(sheet){
+  var name=String(sheet.name||'點名表').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,31)||'點名表';
+  return xlsxZip([
+    {name:'[Content_Types].xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+      '<Default Extension="xml" ContentType="application/xml"/>'+
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'+
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+      '</Types>'},
+    {name:'_rels/.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'+
+      '</Relationships>'},
+    {name:'xl/workbook.xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '+
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+      '<sheets><sheet name="'+xlsxEsc(name)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'+
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+
+      '</Relationships>'},
+    {name:'xl/styles.xml',text:xlsxStylesXml()},
+    {name:'xl/worksheets/sheet1.xml',text:xlsxSheetXml(sheet)}
+  ]);
+}
+/* XLSX-END */
+
+function statusCell(status){
+  return status?{v:STATUS_LABEL[status],k:status}:{v:'未點名',k:'none'};
+}
+function sessionSheet(s){
+  var map=recordMap(s.id),c=counts(s.id);
+  var rows=activeStudents().map(function(st){
+    return [{v:st.seq,k:'center'},{v:String(st.studentNo),k:'center'},
+      {v:st.name,k:'left'},statusCell(map[st.studentNo])];
+  });
+  var firstCountRow=rows.length+5; /* 標題+副標+表頭之後再空一列 */
+  rows.push([]);
+  rows.push([{v:'合計',k:'count'},{v:'',k:'count'},{v:'',k:'count'},
+    {v:'出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+
+       '・請假 '+c.leave+'・未點名 '+c.none,k:'count'}]);
+  return {
+    name:s.title,title:'中文二甲點名表',
+    subtitle:s.title+'　'+fmtDate(s.date)+'　學期 '+(s.semester||'—'),
+    headers:['序號','學號','姓名','狀態'],rows:rows,
+    widths:[10,16,18,36],freezeRows:3,freezeCols:0,
+    merges:['A'+firstCountRow+':C'+firstCountRow],landscape:false
+  };
+}
+function matrixSheet(sessions,title,subtitle,sheetName){
   var maps={};
-  ss.forEach(function(s){maps[s.id]=recordMap(s.id);});
-  activeStudents().forEach(function(st){
+  sessions.forEach(function(s){maps[s.id]=recordMap(s.id);});
+  var rows=activeStudents().map(function(st){
     var c={present:0,absent:0,late:0,leave:0};
-    var cells=ss.map(function(s){
+    var cells=sessions.map(function(s){
       var stt=maps[s.id][st.studentNo];
       if(stt&&c[stt]!==undefined)c[stt]++;
-      return STATUS_LABEL[stt]||'未點名';
+      return statusCell(stt);
     });
-    var rate=ss.length?Math.round((c.present+c.late)/ss.length*100)+'%':'';
-    rows.push([st.seq,st.studentNo,st.name].concat(cells)
-      .concat([c.present,c.absent,c.late,c.leave,rate]));
+    var rate=sessions.length?(c.present+c.late)/sessions.length:0;
+    return [{v:st.seq,k:'center'},{v:String(st.studentNo),k:'center'},
+      {v:st.name,k:'left'}].concat(cells)
+      .concat([{v:c.present,k:'num'},{v:c.absent,k:'num'},{v:c.late,k:'num'},
+        {v:c.leave,k:'num'},{v:rate,k:'pct'}]);
   });
-  return csvText(rows);
+  return {
+    name:sheetName,title:title,subtitle:subtitle,
+    headers:['序號','學號','姓名'].concat(sessions.map(function(s){
+      return s.title+'\n'+String(s.date||'').slice(0,10);
+    })).concat(['出席','缺席','遲到','請假','出席率']),
+    rows:rows,
+    widths:[8,15,16].concat(sessions.map(function(){return 15;}))
+      .concat([9,9,9,9,11]),
+    freezeRows:3,freezeCols:3,merges:[],landscape:true
+  };
+}
+function semesterList(){
+  var seen={},out=[];
+  state.sessions.forEach(function(s){
+    var sem=s.semester||'未設定學期';
+    if(!seen[sem]){seen[sem]=true;out.push(sem);}
+  });
+  return out.sort().reverse();
+}
+function semesterSessions(sem){
+  return sortedSessions().filter(function(s){
+    return (s.semester||'未設定學期')===sem;
+  }).reverse(); /* 時間由舊到新 */
+}
+function semesterSheet(sem){
+  var ss=semesterSessions(sem);
+  return matrixSheet(ss,'中文二甲點名表（'+sem+' 學期）',
+    sem+' 學期・共 '+ss.length+' 場次・出席率＝（出席＋遲到）÷ 場次數',
+    sem+' 學期點名表');
+}
+function overallSheet(){
+  var ss=sortedSessions().slice().reverse();
+  return matrixSheet(ss,'中文二甲點名總表',
+    '全部學期・共 '+ss.length+' 場次・出席率＝（出席＋遲到）÷ 場次數',
+    '點名總表');
 }
 function summaryText(s){
   var c=counts(s.id);
@@ -635,14 +899,17 @@ function summaryText(s){
     '缺席：'+names('absent')+'\n遲到：'+names('late')+'\n請假：'+names('leave')+
     (c.none?'\n未點名：'+names('none'):'');
 }
-function downloadCsv(filename,text){
-  var blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'});
+function downloadXlsx(filename,sheet){
+  var bytes=buildXlsx(sheet);
+  var blob=new Blob([bytes],{type:
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   var a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
-  a.download=filename;
+  a.download=filename.replace(/[\\\/\?\*\[\]:<>|"]/g,'_');
   document.body.appendChild(a);
   a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+  toast('Excel 已下載');
 }
 function copyText(text,msg){
   function done(){toast(msg||'已複製');}
@@ -657,10 +924,47 @@ function fallbackCopy(text){
   try{document.execCommand('copy');}catch(e){}
   ta.remove();
 }
+/* 可收縮預覽：預設收起，狀態存在 previewOpen，重繪不遺失 */
+function previewToggleHtml(id,label){
+  var open=!!previewOpen[id];
+  return '<button class="pvtoggle" data-pv="'+id+'" aria-expanded="'+open+'">'+
+    '<span>'+esc(label)+'</span><span class="pvchev">'+(open?'收起 ▴':'展開 ▾')+'</span></button>';
+}
+function sheetPreviewHtml(sheet){
+  function cellText(c){
+    if(c==null)return '';
+    var v=(typeof c==='object')?c.v:c;
+    if(v==null)return '';
+    if(typeof v==='number'&&c.k==='pct')return (v*100).toFixed(1)+'%';
+    return String(v);
+  }
+  var html='<div class="pvwrap"><div class="pvtitle">'+esc(sheet.title)+'</div>';
+  if(sheet.subtitle)html+='<div class="pvsub">'+esc(sheet.subtitle)+'</div>';
+  html+='<div class="pvscroll"><table class="pvtable"><thead><tr>'+
+    sheet.headers.map(function(h){
+      return '<th>'+esc(h).replace(/\n/g,'<br>')+'</th>';
+    }).join('')+'</tr></thead><tbody>';
+  sheet.rows.forEach(function(row){
+    if(!row.length){html+='<tr class="pvblank"><td colspan="'+sheet.headers.length+'"></td></tr>';return;}
+    html+='<tr>'+sheet.headers.map(function(_,i){
+      var c=row[i];
+      var k=(c&&typeof c==='object'&&c.k)?c.k:'plain';
+      return '<td class="pv-'+k+'">'+esc(cellText(c))+'</td>';
+    }).join('')+'</tr>';
+  });
+  return html+'</tbody></table></div></div>';
+}
+function collapsiblePreview(id,label,innerHtml){
+  return previewToggleHtml(id,label)+
+    (previewOpen[id]?innerHtml:'');
+}
 function renderExport(){
   var ss=sortedSessions();
   if(!exportSessionId||!findSession(exportSessionId))exportSessionId=ss.length?ss[0].id:'';
   var s=exportSessionId?findSession(exportSessionId):null;
+  var sems=semesterList();
+  if(!exportSemester||sems.indexOf(exportSemester)<0)
+    exportSemester=sems.length?sems[0]:'';
   var html='<div class="card"><h3>單場匯出</h3>';
   if(ss.length){
     html+='<select id="expSel">'+ss.map(function(x){
@@ -669,28 +973,55 @@ function renderExport(){
     }).join('')+'</select>';
   }else html+='<p class="muted">尚無場次。</p>';
   if(s){
-    html+='<label>CSV 預覽</label><pre class="preview">'+esc(sessionCsv(s))+'</pre>'+
-      '<div class="row"><button class="primary" id="expOne">下載單場 CSV</button>'+
+    html+='<div class="row" style="margin-top:12px">'+
+      '<button class="primary" id="expOne">下載單場 Excel</button>'+
       '<button id="copySummary">複製摘要文字</button></div>'+
-      '<label>摘要預覽</label><pre class="preview">'+esc(summaryText(s))+'</pre>';
+      collapsiblePreview('one','Excel 預覽（單場）',sheetPreviewHtml(sessionSheet(s)))+
+      collapsiblePreview('summary','摘要預覽',
+        '<pre class="preview">'+esc(summaryText(s))+'</pre>');
   }
+  html+='</div><div class="card"><h3>學期匯出</h3>';
+  if(sems.length){
+    html+='<select id="expSemSel">'+sems.map(function(sem){
+      return '<option value="'+esc(sem)+'"'+(sem===exportSemester?' selected':'')+'>'+
+        esc(sem)+' 學期（'+semesterSessions(sem).length+' 場次）</option>';
+    }).join('')+'</select>'+
+      '<p class="muted">該學期每場一欄的矩陣表，含出席／缺席／遲到／請假與出席率。</p>'+
+      '<button class="primary" id="expSem">下載學期 Excel</button>'+
+      collapsiblePreview('sem','Excel 預覽（學期）',
+        sheetPreviewHtml(semesterSheet(exportSemester)));
+  }else html+='<p class="muted">尚無場次。</p>';
   html+='</div><div class="card"><h3>整體匯出</h3>'+
-    '<p class="muted">全部場次與每位學生的出席統計（UTF-8，Excel 可直接開啟）。</p>'+
-    '<label>CSV 預覽</label><pre class="preview">'+esc(overallCsv())+'</pre>'+
-    '<button class="primary" id="expAll">下載整體 CSV</button></div>';
+    '<p class="muted">全部場次與每位學生的出席統計，Excel（.xlsx）格式。</p>'+
+    '<button class="primary" id="expAll">下載整體 Excel</button>'+
+    collapsiblePreview('all','Excel 預覽（整體）',sheetPreviewHtml(overallSheet()))+
+    '</div>';
   app.innerHTML=html;
+  app.querySelectorAll('button[data-pv]').forEach(function(b){
+    b.onclick=function(){
+      var id=b.getAttribute('data-pv');
+      previewOpen[id]=!previewOpen[id];
+      render();
+    };
+  });
   var sel=document.getElementById('expSel');
   if(sel)sel.onchange=function(){exportSessionId=sel.value;render();};
+  var semSel=document.getElementById('expSemSel');
+  if(semSel)semSel.onchange=function(){exportSemester=semSel.value;render();};
   if(s){
     document.getElementById('expOne').onclick=function(){
-      downloadCsv(s.title+'-'+String(s.date||'').slice(0,10)+'.csv',sessionCsv(s));
+      downloadXlsx(s.title+'-'+String(s.date||'').slice(0,10)+'.xlsx',sessionSheet(s));
     };
     document.getElementById('copySummary').onclick=function(){
       copyText(summaryText(s),'摘要已複製');
     };
   }
+  var semBtn=document.getElementById('expSem');
+  if(semBtn)semBtn.onclick=function(){
+    downloadXlsx('中文二甲點名表-'+exportSemester+'學期.xlsx',semesterSheet(exportSemester));
+  };
   document.getElementById('expAll').onclick=function(){
-    downloadCsv('中文二甲點名總表.csv',overallCsv());
+    downloadXlsx('中文二甲點名總表.xlsx',overallSheet());
   };
 }
 
