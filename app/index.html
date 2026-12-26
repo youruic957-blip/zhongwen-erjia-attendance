@@ -193,6 +193,9 @@ var histSearch='';
 var histFilter='';
 var exportSessionId='';
 var exportSemester='';
+var statsSemester=''; /* ''=尚未選，renderStats 預設最新學期；'__all__'=全部 */
+var statsSearch='';
+var statsSort='seq';
 var previewOpen={};
 var rosterEditNo='';
 var toastTimer=null;
@@ -656,18 +659,57 @@ function histEditHtml(s){
       :'<p class="muted">沒有符合的學生。</p>')+'</div>';
 }
 
-/* ---------- 統計 ---------- */
+/* ---------- 統計（以學期為單位） ---------- */
 function renderStats(){
-  var ss=state.sessions;
+  var sems=semesterList(); /* 新到舊 */
+  if(statsSemester!=='__all__'&&sems.indexOf(statsSemester)<0)
+    statsSemester=sems.length?sems[0]:'__all__';
+  var isAll=statsSemester==='__all__';
+  var ss=isAll?state.sessions.slice():semesterSessions(statsSemester);
+  var inScope={};
+  ss.forEach(function(x){inScope[x.id]=true;});
+  var opts=sems.map(function(sem){
+    return '<option value="'+esc(sem)+'"'+(sem===statsSemester?' selected':'')+'>'+
+      esc(sem)+' 學期（'+semesterSessions(sem).length+' 場次）</option>';
+  }).join('')+'<option value="__all__"'+(isAll?' selected':'')+'>全部學期（'+
+    state.sessions.length+' 場次）</option>';
+  var sortOpts=[['seq','依序號'],['rateAsc','出席率低→高'],['rateDesc','出席率高→低']]
+    .map(function(o){return '<option value="'+o[0]+'"'+
+      (statsSort===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('');
   var html='<div class="card"><h3>出席統計</h3>'+
-    '<p class="muted">共 '+ss.length+' 場次。出席率＝（出席＋遲到）÷ 總場次。</p>';
-  activeStudents().forEach(function(st){
+    '<label>學期</label><select id="statsSem">'+opts+'</select>';
+  if(!ss.length){
+    html+='<p class="muted" style="margin-top:12px">'+
+      (isAll?'尚無任何場次。':'此學期尚無場次。')+'</p></div>';
+    app.innerHTML=html;
+    bindStatsControls();
+    return;
+  }
+  /* 每位學生只計所選學期場次的紀錄 */
+  var rows=activeStudents().map(function(st){
     var c={present:0,absent:0,late:0,leave:0};
     state.records.forEach(function(r){
-      if(r.studentNo===st.studentNo&&c[r.status]!==undefined)c[r.status]++;
+      if(r.studentNo===st.studentNo&&inScope[r.sessionId]&&c[r.status]!==undefined)c[r.status]++;
     });
-    var total=ss.length;
-    var rate=total?Math.round((c.present+c.late)/total*100):0;
+    var rate=ss.length?Math.round((c.present+c.late)/ss.length*100):0;
+    return {st:st,c:c,rate:rate};
+  });
+  var avg=rows.length?Math.round(rows.reduce(function(a,r){return a+r.rate;},0)/rows.length):0;
+  html+='<p class="muted">'+(isAll?'全部學期':esc(statsSemester)+' 學期')+
+    '・共 '+ss.length+' 場次・平均出席率 '+avg+'%。出席率＝（出席＋遲到）÷ 場次數。</p>'+
+    '<div class="row"><div class="grow"><label>搜尋學生（姓名或學號）</label>'+
+    '<input id="statsSearch" value="'+esc(statsSearch)+'" placeholder="輸入姓名或學號"></div>'+
+    '<div class="grow"><label>排序</label><select id="statsSort">'+sortOpts+'</select></div></div>';
+  var q=statsSearch.trim().toLowerCase();
+  var list=rows.filter(function(r){
+    return !q||r.st.name.toLowerCase().indexOf(q)>=0||
+      String(r.st.studentNo).toLowerCase().indexOf(q)>=0;
+  });
+  if(statsSort==='rateAsc')list.sort(function(a,b){return a.rate-b.rate||(a.st.seq||0)-(b.st.seq||0);});
+  else if(statsSort==='rateDesc')list.sort(function(a,b){return b.rate-a.rate||(a.st.seq||0)-(b.st.seq||0);});
+  if(!list.length)html+='<p class="muted">沒有符合的學生。</p>';
+  list.forEach(function(r){
+    var st=r.st,c=r.c;
     var marked=c.present+c.absent+c.late+c.leave;
     var bar=STATUSES.map(function(s){
       var pct=marked?c[s[0]]/marked*100:0;
@@ -676,12 +718,27 @@ function renderStats(){
     html+='<div style="padding:10px 0;border-bottom:1px solid var(--border)">'+
       '<div class="row"><span><span class="seq muted">'+esc(st.seq)+'</span> '+esc(st.name)+
       ' <span class="muted">'+esc(st.studentNo)+'</span></span>'+
-      '<span style="margin-left:auto" class="rate">'+rate+'%</span></div>'+
+      '<span style="margin-left:auto" class="rate">'+r.rate+'%</span></div>'+
       '<div class="bar">'+bar+'</div>'+
       '<div class="muted">出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+'・請假 '+c.leave+'</div></div>';
   });
   html+='</div>';
   app.innerHTML=html;
+  bindStatsControls();
+}
+function bindStatsControls(){
+  var sel=document.getElementById('statsSem');
+  if(sel)sel.onchange=function(){statsSemester=this.value;renderStats();};
+  var so=document.getElementById('statsSort');
+  if(so)so.onchange=function(){statsSort=this.value;renderStats();};
+  var si=document.getElementById('statsSearch');
+  if(si)si.oninput=function(){
+    statsSearch=this.value;
+    var pos=this.selectionStart;
+    renderStats();
+    var el=document.getElementById('statsSearch');
+    if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}
+  };
 }
 /* ---------- 匯出（Excel .xlsx） ---------- */
 /* XLSX-BEGIN */
