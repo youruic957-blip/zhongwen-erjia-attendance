@@ -121,7 +121,14 @@ th{color:var(--muted);font-weight:600;font-size:14px}
 .pvwrap{margin-top:10px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .pvtitle{background:#16283f;color:#fff;font-weight:700;font-size:17px;text-align:center;padding:10px}
 .pvsub{background:#e8edf3;color:#16283f;font-weight:600;font-size:14px;text-align:center;padding:6px 10px}
-@media (prefers-color-scheme: dark){.pvsub{background:#2a3a4f;color:#e8ecf2}}
+.pvstat{font-size:14px;text-align:left;padding:6px 10px;line-height:1.5;word-break:break-all}
+.pvstat-leave{background:#e6e0f2;color:#6b5b95}
+.pvstat-absent{background:#f9dedc;color:#c0392b}
+.pvstat-late{background:#f7ead0;color:#8a5a12}
+@media (prefers-color-scheme: dark){.pvsub{background:#2a3a4f;color:#e8ecf2}
+  .pvstat-leave{background:#2c2742;color:#a08fc7}
+  .pvstat-absent{background:#3d1f1c;color:#e0655a}
+  .pvstat-late{background:#3a2f16;color:#d9a441}}
 .pvscroll{overflow:auto;max-height:420px}
 table.pvtable{border-collapse:collapse;font-size:14px;min-width:100%}
 .pvtable th{background:#16283f;color:#fff;font-weight:700;text-align:center;
@@ -619,7 +626,7 @@ function renderStats(){
 /* ---------- 匯出（Excel .xlsx） ---------- */
 /* XLSX-BEGIN */
 /* 原生 JS 產生 .xlsx：stored（無壓縮）ZIP + SpreadsheetML，不用外部函式庫。
-   sheet 模型：{name,title,subtitle,headers,rows,widths,freezeRows,freezeCols,merges,landscape}
+   sheet 模型：{name,title,subtitle,stats,headers,rows,widths,freezeRows,freezeCols,merges,landscape}
    cell：{v:值,k:樣式}，k 可為 title/subtitle/header/center/left/num/pct/
    present/absent/late/leave/none/bold；純值視為一般文字。 */
 var XLSX_STYLES={
@@ -629,6 +636,7 @@ var XLSX_STYLES={
   title:[1,2,1,0,'center'], subtitle:[5,8,1,0,'center'], header:[2,2,1,0,'center'],
   present:[6,3,1,0,'center'], absent:[7,4,1,0,'center'],
   late:[8,5,1,0,'center'], leave:[9,6,1,0,'center'], none:[10,7,1,0,'center'],
+  statLeave:[9,6,1,0,'left'], statAbsent:[7,4,1,0,'left'], statLate:[8,5,1,0,'left'],
   count:[3,8,1,0,'center']
 };
 function xlsxEsc(s){
@@ -713,10 +721,16 @@ function xlsxSheetXml(sheet){
   }
   if(sheet.title)rowsXml.push(rowXml([{v:sheet.title,k:'title'}],30));
   if(sheet.subtitle)rowsXml.push(rowXml([{v:sheet.subtitle,k:'subtitle'}],22));
+  var totalWidth=sheet.widths.reduce(function(a,w){return a+w;},0);
+  (sheet.stats||[]).forEach(function(st){
+    /* 依合併後總寬估算換行列高（中文字約佔 2 單位寬） */
+    var lines=Math.max(1,Math.ceil(String(st.text).length*2/Math.max(totalWidth-2,10)));
+    rowsXml.push(rowXml([{v:st.text,k:st.k}],Math.max(22,lines*18+4)));
+  });
   rowsXml.push(rowXml(sheet.headers.map(function(h){return {v:h,k:'header'};}),34));
   sheet.rows.forEach(function(row){rowsXml.push(rowXml(row,20));});
   var merges=[];
-  var titleRows=(sheet.title?1:0)+(sheet.subtitle?1:0);
+  var titleRows=(sheet.title?1:0)+(sheet.subtitle?1:0)+(sheet.stats?sheet.stats.length:0);
   for(var i=1;i<=titleRows;i++)merges.push('A'+i+':'+lastCol+i);
   (sheet.merges||[]).forEach(function(m){merges.push(m);});
   var fr=sheet.freezeRows||0,fc=sheet.freezeCols||0;
@@ -815,13 +829,30 @@ function buildXlsx(sheet){
 function statusCell(status){
   return status?{v:STATUS_LABEL[status],k:status}:{v:'未點名',k:'none'};
 }
+/* 表格上方統計名單：請假／曠課（缺席）／遲到，出席不寫，沒有則「無」。
+   多場彙總時同一人多次標（N次），只一次不標。 */
+function statLines(sessions){
+  var maps=sessions.map(function(s){return recordMap(s.id);});
+  return [['leave','請假','statLeave'],['absent','曠課','statAbsent'],
+    ['late','遲到','statLate']].map(function(cfg){
+    var names=[];
+    activeStudents().forEach(function(st){
+      var n=0;
+      maps.forEach(function(m){if(m[st.studentNo]===cfg[0])n++;});
+      if(n)names.push(st.name+(n>1?'（'+n+'次）':''));
+    });
+    return {status:cfg[0],label:cfg[1],k:cfg[2],
+      names:names.join('、')||'無',
+      text:cfg[1]+'：'+(names.join('、')||'無')};
+  });
+}
 function sessionSheet(s){
   var map=recordMap(s.id),c=counts(s.id);
   var rows=activeStudents().map(function(st){
     return [{v:st.seq,k:'center'},{v:String(st.studentNo),k:'center'},
       {v:st.name,k:'left'},statusCell(map[st.studentNo])];
   });
-  var firstCountRow=rows.length+5; /* 標題+副標+表頭之後再空一列 */
+  var firstCountRow=rows.length+8; /* 標題+副標+統計3列+表頭之後再空一列 */
   rows.push([]);
   rows.push([{v:'合計',k:'count'},{v:'',k:'count'},{v:'',k:'count'},
     {v:'出席 '+c.present+'・缺席 '+c.absent+'・遲到 '+c.late+
@@ -829,8 +860,9 @@ function sessionSheet(s){
   return {
     name:s.title,title:'中文二甲點名表',
     subtitle:s.title+'　'+fmtDate(s.date)+'　學期 '+(s.semester||'—'),
+    stats:statLines([s]),
     headers:['序號','學號','姓名','狀態'],rows:rows,
-    widths:[10,16,18,36],freezeRows:3,freezeCols:0,
+    widths:[10,16,18,36],freezeRows:6,freezeCols:0,
     merges:['A'+firstCountRow+':C'+firstCountRow],landscape:false
   };
 }
@@ -851,14 +883,14 @@ function matrixSheet(sessions,title,subtitle,sheetName){
         {v:c.leave,k:'num'},{v:rate,k:'pct'}]);
   });
   return {
-    name:sheetName,title:title,subtitle:subtitle,
+    name:sheetName,title:title,subtitle:subtitle,stats:statLines(sessions),
     headers:['序號','學號','姓名'].concat(sessions.map(function(s){
       return s.title+'\n'+String(s.date||'').slice(0,10);
     })).concat(['出席','缺席','遲到','請假','出席率']),
     rows:rows,
     widths:[8,15,16].concat(sessions.map(function(){return 15;}))
       .concat([9,9,9,9,11]),
-    freezeRows:3,freezeCols:3,merges:[],landscape:true
+    freezeRows:6,freezeCols:3,merges:[],landscape:true
   };
 }
 function semesterList(){
@@ -940,6 +972,10 @@ function sheetPreviewHtml(sheet){
   }
   var html='<div class="pvwrap"><div class="pvtitle">'+esc(sheet.title)+'</div>';
   if(sheet.subtitle)html+='<div class="pvsub">'+esc(sheet.subtitle)+'</div>';
+  (sheet.stats||[]).forEach(function(st){
+    html+='<div class="pvstat pvstat-'+st.status+'"><strong>'+esc(st.label)+'：</strong>'+
+      esc(st.names)+'</div>';
+  });
   html+='<div class="pvscroll"><table class="pvtable"><thead><tr>'+
     sheet.headers.map(function(h){
       return '<th>'+esc(h).replace(/\n/g,'<br>')+'</th>';
