@@ -443,3 +443,47 @@ function adminAction_(ss, action, body) {
       throw new Error('unknown action: ' + action);
   }
 }
+
+/**
+ * GAS 排程觸發器：每 5 分鐘檢查排程場次，
+ * 到 checkinStart 自動記錄實際開放時間、到 checkinEnd 硬性關閉並記錄關閉時間。
+ * 首次使用需在 Apps Script 編輯器手動執行一次 installScheduleTrigger()。
+ */
+function installScheduleTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'scheduleTick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('scheduleTick').timeBased().everyMinutes(5).create();
+  Logger.log('排程觸發器已安裝：每 5 分鐘檢查一次');
+}
+
+function scheduleTick() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = getSpreadsheet_();
+    var sessions = readTable_(ss, 'sessions').map(normalizeSession_);
+    var now = Date.now();
+    var changed = false;
+    sessions.forEach(function (s) {
+      var start = s.checkinStart ? Date.parse(s.checkinStart) : NaN;
+      var end = s.checkinEnd ? Date.parse(s.checkinEnd) : NaN;
+      // 排程開放時間到：記錄實際開放（以排程時間為準，避免觸發器延遲誤差）
+      if (!isNaN(start) && start <= now && (isNaN(end) || now <= end)
+          && !s.checkinOpenedAt) {
+        s.checkinOpenedAt = s.checkinStart;
+        s.checkinClosedAt = '';
+        changed = true;
+      }
+      // 停止時間到：硬性關閉，記錄關閉時間（以排程停止時間為準）
+      if (!isNaN(end) && end < now && !s.checkinClosedAt
+          && (s.openForCheckin || s.checkinOpenedAt || !isNaN(start))) {
+        if (!s.checkinOpenedAt && !isNaN(start)) s.checkinOpenedAt = s.checkinStart;
+        s.checkinClosedAt = s.checkinEnd;
+        s.openForCheckin = false;
+        changed = true;
+      }
+    });
+    if (changed) writeTable_(ss, 'sessions', sessions);
+  } finally { lock.releaseLock(); }
+}
