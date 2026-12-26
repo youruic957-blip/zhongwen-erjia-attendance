@@ -172,7 +172,7 @@ function init(){
     if(!res.ok){renderGate(res.error==='unauthorized'?'連結密鑰不正確，請確認連結完整。':'連線失敗：'+res.error);return;}
     role=res.role;
     if(role==='admin'){state=res.state;document.getElementById('tabs').classList.remove('hidden');
-      document.getElementById('headSub').textContent='管理員模式';render();}
+      document.getElementById('headSub').textContent='幹部模式';render();}
     else{openSession=res.openSession;upcomingSession=res.upcomingSession||null;lastSession=res.lastSession||null;
       if(openSession&&openSession.checkinEnd&&Date.parse(openSession.checkinEnd)<=Date.now())openSession=null;
       document.getElementById('headSub').textContent='同學簽到';renderCheckin();}
@@ -182,7 +182,7 @@ function init(){
 function renderGate(msg){
   document.getElementById('headSub').textContent='需要完整連結';
   app.innerHTML='<div class="card"><h3 style="margin-top:0">需要完整連結才能存取</h3>'+
-    '<p class="muted">這個點名系統只有持有完整連結的人能使用。請向管理員索取連結，或在下方手動輸入後端網址與密鑰。</p>'+
+    '<p class="muted">這個點名系統只有持有完整連結的人能使用。請向幹部索取連結，或在下方手動輸入後端網址與密鑰。</p>'+
     (msg?'<div class="err">'+esc(msg)+'</div>':'')+
     '<label>後端網址（Apps Script 網頁應用程式網址）</label><input id="gApi" placeholder="https://script.google.com/macros/s/…/exec">'+
     '<label>密鑰</label><input id="gKey" type="password">'+
@@ -198,11 +198,11 @@ function renderGate(msg){
 /* ---------- 簽到（同學） ---------- */
 function checkinOpenTimeText(s){
   var t=s&&(s.checkinOpenedAt||s.checkinStart);
-  return t&&!isNaN(Date.parse(t))?fmtDT(t):'管理員手動開放';
+  return t&&!isNaN(Date.parse(t))?fmtDT(t):'幹部手動開放';
 }
 function checkinCloseTimeText(s){
   var t=s&&(s.checkinClosedAt||s.checkinEnd);
-  return t&&!isNaN(Date.parse(t))?fmtDT(t):'未設定（管理員關閉為止）';
+  return t&&!isNaN(Date.parse(t))?fmtDT(t):'未設定（幹部關閉為止）';
 }
 function lastSessionHtml(){
   if(!lastSession)return '';
@@ -220,7 +220,7 @@ function renderCheckin(doneName){
   if(!openSession){
     var msg=upcomingSession?
       '下一場簽到將於 '+fmtDT(upcomingSession.checkinStart)+' 開放（'+esc(upcomingSession.title)+'），請於開放時間再重新整理。':
-      '目前沒有開放簽到的場次，請等管理員開啟後再重新整理。';
+      '目前沒有開放簽到的場次，請等幹部開啟後再重新整理。';
     app.innerHTML='<div class="card">'+msg+lastSessionHtml()+
       '<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p></div>'+
       '<button class="primary" onclick="init()">重新整理</button>';
@@ -247,7 +247,7 @@ function renderCheckin(doneName){
     }).catch(function(){btn.disabled=false;toast('連線失敗，請再試一次');});
   };
 }
-/* ---------- 管理員 ---------- */
+/* ---------- 幹部 ---------- */
 function activeStudents(){return state.students.filter(function(s){return s.active;});}
 function recordMap(sessionId){
   var m={};state.records.forEach(function(r){if(r.sessionId===sessionId)m[r.studentNo]=r.status;});return m;
@@ -542,8 +542,8 @@ function renderSettings(){
   var ck=localStorage.getItem(LS_CK)||'';
   app.innerHTML=
     '<div class="card"><h3 style="margin-top:0">連結</h3>'+
-    '<label>管理員連結（自己用，勿外傳）</label><input readonly id="adminLink" value="'+esc(adminLink)+'">'+
-    '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製管理員連結</button></div>'+
+    '<label>幹部連結（自己用，勿外傳）</label><input readonly id="adminLink" value="'+esc(adminLink)+'">'+
+    '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製幹部連結</button></div>'+
     '<label>同學簽到密鑰（CHECKIN_KEY）</label><input id="ckInput" type="password" value="'+esc(ck)+'" placeholder="貼上簽到密鑰產生同學連結">'+
     '<label>同學簽到連結</label><input readonly id="checkinLink" value="">'+
     '<div class="row" style="margin-top:8px"><button id="copyCheckin">複製簽到連結</button></div>'+

@@ -2,7 +2,7 @@
  * 中文二甲點名系統 — Google Apps Script 後端
  *
  * 部署步驟見 README.md。密鑰放在 Script Properties，不要寫進程式碼：
- *   ADMIN_KEY   管理員密鑰（完整功能）
+ *   ADMIN_KEY   幹部密鑰（完整功能）
  *   CHECKIN_KEY 同學簽到密鑰（只能簽到，看不到名單與紀錄）
  * setup() 執行後會自動把試算表 ID 存進 Script Properties 的 SPREADSHEET_ID。
  *
@@ -179,7 +179,7 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: 'forbidden' });
     }
 
-    // 管理員
+    // 幹部
     if (action === 'init' || action === 'getState') {
       return jsonOut_({ ok: true, role: role, state: getState_(ss) });
     }
