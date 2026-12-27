@@ -106,13 +106,9 @@ pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;over
 /* 呼吸點：只有圓點脈衝，卡片維持一般樣式 */
 .breathdot{display:inline-block;width:10px;height:10px;border-radius:50%;
   margin-right:7px;vertical-align:baseline;flex:none}
-.breathdot-purple{background:#6b5b95;animation:pulse 1.8s ease-in-out infinite}
-@media (prefers-color-scheme: dark){.breathdot-purple{background:#a08fc7}}
 .breathdot-green{background:var(--present);animation:pulse 1.6s ease-in-out infinite}
 .breathdot-grey{background:var(--muted);opacity:.45}
-@media (prefers-reduced-motion: reduce){.breathdot-purple,.breathdot-green{animation:none}}
-.breathexample{display:inline-block;background:var(--chip);border:1px dashed #6b5b95;
-  border-radius:10px;padding:6px 12px;font-weight:600;margin:4px 0}
+@media (prefers-reduced-motion: reduce){.breathdot-green{animation:none}}
 .badgerow{margin:8px 0 2px}
 .badgedetail{color:var(--muted);font-size:13px;margin-top:3px;line-height:1.6}
 a.linkbtn{display:inline-block;border:1px solid var(--border);background:var(--card);
@@ -278,7 +274,7 @@ function openTimeText(s){
 }
 function closeTimeText(s){
   if(s.checkinClosedAt&&!isNaN(Date.parse(s.checkinClosedAt)))return fmtDT(s.checkinClosedAt);
-  if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))return fmtDT(s.checkinEnd);
+  if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))return fmtDT(s.checkinEnd)+'（硬性截止）';
   return '未設定（幹部關閉為止）';
 }
 /* 簽到狀態標誌判斷（與後端一致：停止時間硬性截止）：
@@ -306,21 +302,18 @@ function checkinBadgeHtml(s){
   var badge='',detail='';
   if(st==='open'){
     badge='<span class="checkinbadge checkinbadge-open"><span class="pulsedot" aria-hidden="true"></span>開放簽到中</span>';
-    detail='開放時間：'+openTimeText(s)+
-      '<br>關閉時間：'+(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd))
-        ?fmtDT(s.checkinEnd)+'（硬性截止）'
-        :'手動開放中（幹部關閉為止）');
+    detail='開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s);
   }else if(st==='scheduled'){
     badge='<span class="checkinbadge checkinbadge-scheduled">已排程</span>';
-    detail='簽到開始：'+fmtDT(s.checkinStart)+
+    detail='開放時間：'+fmtDT(s.checkinStart)+
       (s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd))
-        ?'<br>簽到關閉：'+fmtDT(s.checkinEnd)+'（硬性截止）':'');
+        ?'<br>關閉時間：'+fmtDT(s.checkinEnd)+'（硬性截止）':'');
   }else{ /* ended */
     badge='<span class="checkinbadge checkinbadge-ended">簽到已結束</span>';
     var closeT='';
     if(s.checkinClosedAt&&!isNaN(Date.parse(s.checkinClosedAt)))closeT=fmtDT(s.checkinClosedAt);
     else if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))closeT=fmtDT(s.checkinEnd);
-    if(closeT)detail='關閉時間：'+closeT;
+    if(closeT)detail='關閉時間：'+closeTimeText(s);
   }
   return '<div class="badgerow">'+badge+
     (detail?'<div class="badgedetail">'+detail+'</div>':'')+'</div>';
@@ -503,14 +496,6 @@ function openCheckinSession(){
   state.sessions.forEach(function(s){if(!open&&isOpen(s))open=s;});
   return open;
 }
-function purpleBreathCardHtml(){
-  return '<div class="card"><h3><span class="breathdot breathdot-purple" aria-hidden="true"></span>拍照簽到表核對</h3>'+
-    '<p>另一種簽到方式：同學在 Google Meet 聊天室回覆「簽到 姓名 學號」，例如：</p>'+
-    '<span class="breathexample">簽到 陳宥叡 CDH114006</span>'+
-    '<p>幹部把聊天室截圖／拍照傳到 Muse 聊天室，由 Muse 核對姓名與學號是否相符，'+
-    '核對通過的同學同步標記出席，並回報未簽到名單與異常。</p>'+
-    '<p class="muted">姓名與學號須相符，代簽無效。</p></div>';
-}
 function renderRoll(){
   var up=upcomingSessions();
   var act=activeStudents().length;
@@ -519,11 +504,9 @@ function renderRoll(){
   if(openS){
     html+='<div class="card"><h3><span class="breathdot breathdot-green" aria-hidden="true"></span>學生簽到</h3>'+
       '<p><b>'+esc(openS.title)+'</b></p>'+checkinBadgeHtml(openS)+
-      '<div class="muted">開放時間：'+openTimeText(openS)+
-      '<br>關閉時間：'+closeTimeText(openS)+'</div>'+
       '<div class="row" style="margin-top:8px">'+
-      '<button id="rollCopyCheckin">複製學生簽到連結</button>'+
-      '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a>'+
+      '<button id="rollCopyCheckin">複製連結</button>'+
+      '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟表單</a>'+
       '</div></div>';
   }
   html+='<div class="card hero"><h2>開始一次點名</h2>'+
@@ -557,7 +540,7 @@ function renderRoll(){
   });
   app.innerHTML=html;
   var rc=document.getElementById('rollCopyCheckin');
-  if(rc)rc.onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
+  if(rc)rc.onclick=function(){copyText(CHECKIN_LINK,'連結已複製');};
   document.getElementById('newDate').onchange=function(){
     document.getElementById('newSem').value=semesterOf(this.value);
   };
@@ -718,7 +701,7 @@ function bindHistEdit(){
       mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'排程已清除');
     };
     var hCopy=document.getElementById('histCopyCheckin');
-    if(hCopy)hCopy.onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
+    if(hCopy)hCopy.onclick=function(){copyText(CHECKIN_LINK,'連結已複製');};
   }
 }
 function histEditHtml(s){
@@ -736,17 +719,15 @@ function histEditHtml(s){
     '<div class="row" style="margin-top:12px"><button class="primary" id="histSave">儲存</button>'+
     '<button id="histAllPresent">全員出席</button></div>'+
     '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:6px">'+
-    '<label>同學簽到開放控制</label>'+checkinBadgeHtml(s)+
-    '<div class="muted">狀態：'+(isOpen(s)?'簽到開放中':'簽到未開放')+
-    '<br>開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s)+'</div>'+
+    '<label>同學簽到開放控制</label>'+
     '<div class="row" style="margin-top:10px">'+
     (isOpen(s)?'<button class="danger" id="histCloseNow">立即關閉</button>'
               :'<button class="primary" id="histOpenNow">立即開放</button>')+'</div>'+
-    '<label>學生簽到表單（可公開給同學）</label>'+
+    '<label>學生簽到短連結（可公開）</label>'+
     '<input readonly id="histCheckinLink" value="'+CHECKIN_LINK+'">'+
     '<div class="row" style="margin-top:8px">'+
-    '<button id="histCopyCheckin">複製學生簽到表單連結</button>'+
-    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a></div>'+
+    '<button id="histCopyCheckin">複製連結</button>'+
+    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟表單</a></div>'+
     '<div class="row"><div class="grow"><label>排程開始</label>'+
     '<input id="histSchStart" type="datetime-local" value="'+toLocalInput(s.checkinStart)+'"></div>'+
     '<div class="grow"><label>排程結束（停止時間）</label>'+
@@ -1369,50 +1350,44 @@ function renderLinks(){
   var open=openCheckinSession();
   var html='<div class="card"><h3><span class="breathdot '+(open?'breathdot-green':'breathdot-grey')+'" aria-hidden="true"></span>學生簽到表單</h3>';
   if(open){
-    html+='<p><b>'+esc(open.title)+'</b></p>'+checkinBadgeHtml(open)+
-      '<div class="muted">日期：'+fmtDate(open.date)+
-      '<br>開放時間：'+openTimeText(open)+
-      '<br>關閉時間：'+closeTimeText(open)+'</div>'+
+    html+='<p><b>'+esc(open.title)+'</b></p>'+
+      '<div class="muted">日期：'+fmtDate(open.date)+'</div>'+checkinBadgeHtml(open)+
       '<p class="muted">如有任何簽到問題或無法進行簽到，請洽中文二甲班代處理及人工簽到，謝謝。</p>';
   }else{
     var last=lastEndedSession();
     var up=upcomingSession();
     html+='<p><span class="closedbadge">目前沒有開放簽到的場次</span></p>';
     if(last){
-      html+='<div class="muted">上次開放簽到場次：<b>'+esc(last.title)+'</b>（'+fmtDate(last.date)+'）'+
+      html+='<div class="muted">上次場次：<b>'+esc(last.title)+'</b>（'+fmtDate(last.date)+'）'+
         '<br>開放時間：'+openTimeText(last)+
         '<br>關閉時間：'+closeTimeText(last)+'</div>';
     }
     if(up){
-      html+='<div class="muted" style="margin-top:8px">下一場排定開放：<b>'+esc(up.title)+'</b>'+
+      html+='<div class="muted" style="margin-top:8px">下一場：<b>'+esc(up.title)+'</b>'+
         '，'+fmtDT(up.checkinStart)+' 開放'+
         (up.checkinEnd?'，'+fmtDT(up.checkinEnd)+' 停止':'')+'</div>';
     }
     html+='<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p>';
   }
-  html+='<label>學生簽到短連結（可公開給同學）</label>'+
+  html+='<label>學生簽到短連結（可公開）</label>'+
     '<input readonly id="checkinLink" value="'+CHECKIN_LINK+'">'+
     '<div class="row" style="margin-top:8px">'+
-    '<button id="copyCheckin">複製學生簽到表單連結</button>'+
-    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a>'+
-    '<button id="linksRefresh">重新整理狀態</button></div></div>';
-  html+=purpleBreathCardHtml();
+    '<button id="copyCheckin">複製連結</button>'+
+    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟表單</a>'+
+    '<button id="linksRefresh">重新整理</button></div></div>';
   var adminLink=location.origin+location.pathname+'#k='+encodeURIComponent(key);
   html+='<div class="card"><h3>幹部連結</h3>'+
-    '<label>幹部連結（本頁，含密鑰，勿外傳、勿公開）</label>'+
+    '<label>幹部連結（含密鑰，勿外傳）</label>'+
     '<input readonly id="adminLink" value="'+esc(adminLink)+'">'+
-    '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製幹部連結</button></div>'+
-    '<div class="err">幹部連結含有完整操作權限，請勿貼到公開場合或傳給同學；只有同學簽到短連結可以公開。</div>'+
+    '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製連結</button></div>'+
+    '<div class="err">含完整操作權限，勿公開或傳給同學。</div>'+
     '</div>';
   html+='<div class="card"><h3>與其他版本互相呼應</h3>'+
-    '<p class="muted">本頁是 Muse 空間版「中文二甲點名系統」的 GitHub 複刻，'+
-    '與空間版、同學簽到頁共用同一個 GAS 後端與試算表資料：'+
-    '在任一邊新增場次、點名、開放簽到，其他邊重新整理後都會看到同一份資料。'+
-    '本頁不取代空間版與簽到頁；簽到排程由 GAS 後端依開始／停止時間判斷，停止時間硬性截止。</p>'+
+    '<p class="muted">與同學簽到頁共用同一份資料，重新整理即可同步。停止時間硬性截止。</p>'+
     '<div class="row"><button class="danger" id="logoutBtn">清除本機密鑰</button></div></div>';
   app.innerHTML=html;
   document.getElementById('linksRefresh').onclick=function(){reloadState();toast('已重新整理');};
-  document.getElementById('copyCheckin').onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
+  document.getElementById('copyCheckin').onclick=function(){copyText(CHECKIN_LINK,'連結已複製');};
   document.getElementById('copyAdmin').onclick=function(){copyText(adminLink,'幹部連結已複製，請勿外傳');};
   document.getElementById('logoutBtn').onclick=function(){
     if(!confirm('清除這台裝置儲存的幹部密鑰？之後需用幹部連結重新開啟。'))return;
