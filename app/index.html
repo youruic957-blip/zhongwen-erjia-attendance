@@ -10,6 +10,7 @@
   --accent:#0e7c66; --accent-text:#ffffff;
   --present:#0e7c66; --absent:#c0392b; --late:#b7791f; --leave:#6b5b95;
   --chip:#f2f4f7; --err-bg:#fdecea; --err-text:#8f1d12; --ok-bg:#e6f4f0;
+  --info:#2456a6; --info-bg:#e3ecfa;
   --radius:14px; --shadow:0 1px 3px rgba(16,24,40,.08);
 }
 @media (prefers-color-scheme: dark){
@@ -18,6 +19,7 @@
     --accent:#2aa88c; --accent-text:#ffffff;
     --present:#2aa88c; --absent:#e0655a; --late:#d9a441; --leave:#a08fc7;
     --chip:#262e3a; --err-bg:#3d1f1c; --err-text:#f2b8b0; --ok-bg:#17352d;
+    --info:#8db4ec; --info-bg:#1d2c44;
     --shadow:0 1px 3px rgba(0,0,0,.4);
   }
 }
@@ -89,6 +91,22 @@ pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;over
   padding:2px 12px;font-size:14px;font-weight:600}
 .closedbadge{display:inline-block;background:var(--chip);color:var(--muted);border-radius:999px;
   padding:2px 12px;font-size:14px}
+.checkinbadge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;
+  padding:3px 12px;font-size:14px;font-weight:700;line-height:1.5}
+.checkinbadge-open{background:var(--ok-bg);color:var(--present);
+  border:1px solid var(--present)}
+.checkinbadge-scheduled{background:var(--info-bg);color:var(--info);
+  border:1px solid var(--info)}
+.checkinbadge-ended{background:var(--chip);color:var(--muted);
+  border:1px solid var(--border);font-weight:600}
+.pulsedot{display:inline-block;width:9px;height:9px;border-radius:50%;
+  background:var(--present);flex:none;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+@media (prefers-reduced-motion: reduce){.pulsedot{animation:none}}
+.badgerow{margin:8px 0 2px}
+.badgedetail{color:var(--muted);font-size:13px;margin-top:3px;line-height:1.6}
+a.linkbtn{display:inline-block;border:1px solid var(--border);background:var(--card);
+  color:var(--text);border-radius:var(--radius);padding:8px 12px;text-decoration:none}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted);font-weight:600;font-size:13px}
@@ -233,8 +251,8 @@ function semesterOf(dateStr){
   if(mo===12)return (y-1911)+'-2';
   return (y-1912)+'-2';
 }
-function isOpen(s){
-  var now=Date.now();
+function isOpen(s,nowMs){
+  var now=(typeof nowMs==='number')?nowMs:Date.now();
   var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
   var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
   if(!isNaN(end)&&now>end)return false; /* 停止時間硬性截止 */
@@ -252,6 +270,50 @@ function closeTimeText(s){
   if(s.checkinClosedAt&&!isNaN(Date.parse(s.checkinClosedAt)))return fmtDT(s.checkinClosedAt);
   if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))return fmtDT(s.checkinEnd);
   return '未設定（幹部關閉為止）';
+}
+/* 簽到狀態標誌判斷（與後端一致：停止時間硬性截止）：
+   open=開放中、scheduled=已排程未開始、ended=曾開放且已結束、null=未開放未排程 */
+function checkinState(s,nowMs){
+  var now=(typeof nowMs==='number')?nowMs:Date.now();
+  var start=s.checkinStart?Date.parse(s.checkinStart):NaN;
+  var end=s.checkinEnd?Date.parse(s.checkinEnd):NaN;
+  var opened=s.checkinOpenedAt?Date.parse(s.checkinOpenedAt):NaN;
+  var closed=s.checkinClosedAt?Date.parse(s.checkinClosedAt):NaN;
+  var pastEnd=!isNaN(end)&&now>end;
+  /* 開放中：isOpen 含停止時間硬性截止；手動開放或排程時間窗內皆算 */
+  if(!pastEnd&&isOpen(s,now))return 'open';
+  /* 已排程未開始：開始時間在未來（且未過停止時間） */
+  if(!pastEnd&&!isNaN(start)&&start>now)return 'scheduled';
+  /* 已結束：曾開放後關閉、或已過停止時間、或排程時間窗已過 */
+  if(!isNaN(closed)&&closed<=now)return 'ended';
+  if(pastEnd&&(!isNaN(start)||!isNaN(opened)||s.openForCheckin))return 'ended';
+  if(!isNaN(opened)&&opened<=now&&!s.openForCheckin)return 'ended';
+  return null;
+}
+function checkinBadgeHtml(s){
+  var st=checkinState(s);
+  if(!st)return '';
+  var badge='',detail='';
+  if(st==='open'){
+    badge='<span class="checkinbadge checkinbadge-open"><span class="pulsedot" aria-hidden="true"></span>開放簽到中</span>';
+    detail='開放時間：'+openTimeText(s)+
+      '<br>關閉時間：'+(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd))
+        ?fmtDT(s.checkinEnd)+'（硬性截止）'
+        :'手動開放中（幹部關閉為止）');
+  }else if(st==='scheduled'){
+    badge='<span class="checkinbadge checkinbadge-scheduled">已排程</span>';
+    detail='簽到開始：'+fmtDT(s.checkinStart)+
+      (s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd))
+        ?'<br>簽到關閉：'+fmtDT(s.checkinEnd)+'（硬性截止）':'');
+  }else{ /* ended */
+    badge='<span class="checkinbadge checkinbadge-ended">簽到已結束</span>';
+    var closeT='';
+    if(s.checkinClosedAt&&!isNaN(Date.parse(s.checkinClosedAt)))closeT=fmtDT(s.checkinClosedAt);
+    else if(s.checkinEnd&&!isNaN(Date.parse(s.checkinEnd)))closeT=fmtDT(s.checkinEnd);
+    if(closeT)detail='關閉時間：'+closeT;
+  }
+  return '<div class="badgerow">'+badge+
+    (detail?'<div class="badgedetail">'+detail+'</div>':'')+'</div>';
 }
 function activeStudents(){
   return state.students.filter(function(s){return s.active;})
@@ -446,17 +508,12 @@ function renderRoll(){
   if(!up.length)html+='<div class="card"><p class="muted">目前沒有尚未開始的場次。可在上方建立新場次，或到「歷史」查看已結束的場次。</p></div>';
   up.forEach(function(s){
     var meta=(s.semester?esc(s.semester)+' 學期 · ':'')+fmtDate(s.date)+' · 應到 '+act;
-    if(s.checkinStart||s.checkinEnd){
-      meta+='<br>簽到開放：'+(s.checkinStart?fmtDT(s.checkinStart):'未設定')+
-        '<br>簽到關閉：'+(s.checkinEnd?fmtDT(s.checkinEnd):'未設定（幹部關閉為止）');
-    }else{
-      meta+='<br>簽到時間：未排程（幹部手動開放）';
-    }
-    if(isOpen(s))meta+='<br><span class="openbadge">簽到開放中</span>';
+    if(!checkinState(s))meta+='<br>簽到時間：未排程（幹部手動開放）';
     var editing=histEditId===s.id;
     html+='<div class="card sesscard"><div class="sessrow"><div class="grow">'+
       '<h3>'+esc(s.title)+'</h3><div class="sessmeta">'+meta+'</div></div>'+
       '<button class="editbtn" data-upcoming-edit="'+esc(s.id)+'">'+(editing?'收合':'編輯')+'</button></div>'+
+      checkinBadgeHtml(s)+
       colorCountsHtml(s.id)+
       (s.note?'<div class="sessnote">備註：'+esc(s.note)+'</div>':'')+
       (editing?histEditHtml(s)+
@@ -552,7 +609,7 @@ function renderHistory(){
     html+='<div class="sem">'+esc(sem)+'</div>';
     groups[sem].forEach(function(s){
       html+='<div class="card"><h3>'+esc(s.title)+'</h3>'+
-        '<div class="muted">'+fmtDate(s.date)+'</div>'+countsHtml(s.id)+
+        '<div class="muted">'+fmtDate(s.date)+'</div>'+checkinBadgeHtml(s)+countsHtml(s.id)+
         (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
         '<div class="row" style="margin-top:10px">'+
         '<button data-hist-edit="'+esc(s.id)+'">'+(histEditId===s.id?'收合編輯':'編輯')+'</button>'+
@@ -623,6 +680,8 @@ function bindHistEdit(){
     document.getElementById('histSchClear').onclick=function(){
       mutate('updateSession',{id:s.id,checkinStart:'',checkinEnd:''},'排程已清除');
     };
+    var hCopy=document.getElementById('histCopyCheckin');
+    if(hCopy)hCopy.onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
   }
 }
 function histEditHtml(s){
@@ -640,12 +699,17 @@ function histEditHtml(s){
     '<div class="row" style="margin-top:12px"><button class="primary" id="histSave">儲存</button>'+
     '<button id="histAllPresent">全員出席</button></div>'+
     '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:6px">'+
-    '<label>同學簽到開放控制</label>'+
+    '<label>同學簽到開放控制</label>'+checkinBadgeHtml(s)+
     '<div class="muted">狀態：'+(isOpen(s)?'簽到開放中':'簽到未開放')+
     '<br>開放時間：'+openTimeText(s)+'<br>關閉時間：'+closeTimeText(s)+'</div>'+
     '<div class="row" style="margin-top:10px">'+
     (isOpen(s)?'<button class="danger" id="histCloseNow">立即關閉</button>'
               :'<button class="primary" id="histOpenNow">立即開放</button>')+'</div>'+
+    '<label>學生簽到表單（可公開給同學）</label>'+
+    '<input readonly id="histCheckinLink" value="'+CHECKIN_LINK+'">'+
+    '<div class="row" style="margin-top:8px">'+
+    '<button id="histCopyCheckin">複製學生簽到表單連結</button>'+
+    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a></div>'+
     '<div class="row"><div class="grow"><label>排程開始</label>'+
     '<input id="histSchStart" type="datetime-local" value="'+toLocalInput(s.checkinStart)+'"></div>'+
     '<div class="grow"><label>排程結束（停止時間）</label>'+
@@ -1267,9 +1331,9 @@ function upcomingSession(){
 function renderLinks(){
   var open=null;
   state.sessions.forEach(function(s){if(!open&&isOpen(s))open=s;});
-  var html='<div class="card"><h3>同學簽到狀態</h3>';
+  var html='<div class="card"><h3>學生簽到表單</h3>';
   if(open){
-    html+='<p><span class="openbadge">開放中</span> <b>'+esc(open.title)+'</b></p>'+
+    html+='<p><b>'+esc(open.title)+'</b></p>'+checkinBadgeHtml(open)+
       '<div class="muted">日期：'+fmtDate(open.date)+
       '<br>開放時間：'+openTimeText(open)+
       '<br>關閉時間：'+closeTimeText(open)+'</div>'+
@@ -1290,12 +1354,14 @@ function renderLinks(){
     }
     html+='<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p>';
   }
-  html+='<div class="row"><button id="linksRefresh">重新整理狀態</button></div></div>';
-  var adminLink=location.origin+location.pathname+'#k='+encodeURIComponent(key);
-  html+='<div class="card"><h3>連結</h3>'+
-    '<label>同學簽到短連結（可公開給同學）</label>'+
+  html+='<label>學生簽到短連結（可公開給同學）</label>'+
     '<input readonly id="checkinLink" value="'+CHECKIN_LINK+'">'+
-    '<div class="row" style="margin-top:8px"><button id="copyCheckin">複製同學簽到連結</button></div>'+
+    '<div class="row" style="margin-top:8px">'+
+    '<button id="copyCheckin">複製學生簽到表單連結</button>'+
+    '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a>'+
+    '<button id="linksRefresh">重新整理狀態</button></div></div>';
+  var adminLink=location.origin+location.pathname+'#k='+encodeURIComponent(key);
+  html+='<div class="card"><h3>幹部連結</h3>'+
     '<label>幹部連結（本頁，含密鑰，勿外傳、勿公開）</label>'+
     '<input readonly id="adminLink" value="'+esc(adminLink)+'">'+
     '<div class="row" style="margin-top:8px"><button id="copyAdmin">複製幹部連結</button></div>'+
@@ -1309,7 +1375,7 @@ function renderLinks(){
     '<div class="row"><button class="danger" id="logoutBtn">清除本機密鑰</button></div></div>';
   app.innerHTML=html;
   document.getElementById('linksRefresh').onclick=function(){reloadState();toast('已重新整理');};
-  document.getElementById('copyCheckin').onclick=function(){copyText(CHECKIN_LINK,'同學簽到連結已複製');};
+  document.getElementById('copyCheckin').onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
   document.getElementById('copyAdmin').onclick=function(){copyText(adminLink,'幹部連結已複製，請勿外傳');};
   document.getElementById('logoutBtn').onclick=function(){
     if(!confirm('清除這台裝置儲存的幹部密鑰？之後需用幹部連結重新開啟。'))return;
