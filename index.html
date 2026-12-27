@@ -32,6 +32,22 @@
   .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;
     background:#e7f3ff;color:var(--accent)}
   .badge.open{background:#e6f6ec;color:var(--green)}
+  .statusline{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:10px}
+  .statusline.open{color:var(--green)}
+  .statusline.closed{color:var(--muted)}
+  .breath-dot{width:10px;height:10px;border-radius:50%;background:#9aa0a6;flex:none}
+  .breath-dot.open{background:var(--green);animation:breathPulse 1.6s ease-in-out infinite}
+  @keyframes breathPulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(46,158,79,.45);transform:scale(1)}
+    50%{box-shadow:0 0 0 7px rgba(46,158,79,0);transform:scale(1.15)}}
+  @media (prefers-reduced-motion:reduce){.breath-dot.open{animation:none}}
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#121417;--card:#1c1f24;--text:#e8eaed;--muted:#9aa0a6;--border:#33373d}
+    .badge{background:#1d2f45}.badge.open{background:#17301f}
+    .err{background:#3a1d1d;color:#f2b8b8;border-color:#5c2b2b}
+    .okmsg{background:#17301f;color:#a7d8b5;border-color:#265c36}
+    .stu{border-bottom-color:#2a2e34}.bar{background:#2a2e34}
+  }
   nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);
     border-top:1px solid var(--border);display:flex;z-index:10}
   nav.tabs button{flex:1;border:0;border-radius:0;padding:13px 4px;font-size:14px;color:var(--muted)}
@@ -59,7 +75,7 @@
   .hidden{display:none!important}
   h2.sec{font-size:15px;color:var(--muted);margin:18px 2px 8px}
   .statline{display:flex;justify-content:space-between;align-items:baseline}
-  .rate{font-weight:700;color:#000}
+  .rate{font-weight:700;color:var(--text)}
   dialog{border:1px solid var(--border);border-radius:14px;padding:18px;width:min(92vw,440px)}
   dialog::backdrop{background:rgba(0,0,0,.35)}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#222;
@@ -220,13 +236,14 @@ function renderCheckin(doneName){
   if(!openSession){
     var msg=upcomingSession?
       '下一場簽到將於 '+fmtDT(upcomingSession.checkinStart)+' 開放（'+esc(upcomingSession.title)+'），請於開放時間再重新整理。':
-      '目前沒有開放簽到的場次，請等幹部開啟後再重新整理。';
-    app.innerHTML='<div class="card">'+msg+lastSessionHtml()+
+      '請等幹部開啟後再重新整理。';
+    app.innerHTML='<div class="card"><div class="statusline closed"><span class="breath-dot"></span>目前未開放簽到</div>'+msg+lastSessionHtml()+
       '<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p></div>'+
       '<button class="primary" onclick="init()">重新整理</button>';
     return;
   }
-  app.innerHTML='<div class="card"><h3 style="margin-top:0">'+esc(openSession.title)+'</h3>'+
+  app.innerHTML='<div class="card"><div class="statusline open"><span class="breath-dot open"></span>開放簽到中</div>'+
+    '<h3 style="margin-top:0">'+esc(openSession.title)+'</h3>'+
     '<div class="muted">'+fmtDate(openSession.date)+
     '<br>開放時間：'+checkinOpenTimeText(openSession)+
     '<br>關閉時間：'+checkinCloseTimeText(openSession)+'</div>'+
