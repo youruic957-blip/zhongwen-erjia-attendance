@@ -103,6 +103,16 @@ pre.preview{background:var(--chip);border-radius:var(--radius);padding:12px;over
   background:var(--present);flex:none;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
 @media (prefers-reduced-motion: reduce){.pulsedot{animation:none}}
+/* 呼吸點：只有圓點脈衝，卡片維持一般樣式 */
+.breathdot{display:inline-block;width:10px;height:10px;border-radius:50%;
+  margin-right:7px;vertical-align:baseline;flex:none}
+.breathdot-purple{background:#6b5b95;animation:pulse 1.8s ease-in-out infinite}
+@media (prefers-color-scheme: dark){.breathdot-purple{background:#a08fc7}}
+.breathdot-green{background:var(--present);animation:pulse 1.6s ease-in-out infinite}
+.breathdot-grey{background:var(--muted);opacity:.45}
+@media (prefers-reduced-motion: reduce){.breathdot-purple,.breathdot-green{animation:none}}
+.breathexample{display:inline-block;background:var(--chip);border:1px dashed #6b5b95;
+  border-radius:10px;padding:6px 12px;font-weight:600;margin:4px 0}
 .badgerow{margin:8px 0 2px}
 .badgedetail{color:var(--muted);font-size:13px;margin-top:3px;line-height:1.6}
 a.linkbtn{display:inline-block;border:1px solid var(--border);background:var(--card);
@@ -488,10 +498,35 @@ function upcomingSessions(){
         String(a.checkinStart||'').localeCompare(String(b.checkinStart||''))||
         String(a.id).localeCompare(String(b.id));});
 }
+function openCheckinSession(){
+  var open=null;
+  state.sessions.forEach(function(s){if(!open&&isOpen(s))open=s;});
+  return open;
+}
+function purpleBreathCardHtml(){
+  return '<div class="card"><h3><span class="breathdot breathdot-purple" aria-hidden="true"></span>拍照簽到表核對</h3>'+
+    '<p>另一種簽到方式：同學在 Google Meet 聊天室回覆「簽到 姓名 學號」，例如：</p>'+
+    '<span class="breathexample">簽到 陳宥叡 CDH114006</span>'+
+    '<p>幹部把聊天室截圖／拍照傳到 Muse 聊天室，由 Muse 核對姓名與學號是否相符，'+
+    '核對通過的同學同步標記出席，並回報未簽到名單與異常。</p>'+
+    '<p class="muted">姓名與學號須相符，代簽無效。</p></div>';
+}
 function renderRoll(){
   var up=upcomingSessions();
   var act=activeStudents().length;
-  var html='<div class="card hero"><h2>開始一次點名</h2>'+
+  var openS=openCheckinSession();
+  var html='';
+  if(openS){
+    html+='<div class="card"><h3><span class="breathdot breathdot-green" aria-hidden="true"></span>學生簽到</h3>'+
+      '<p><b>'+esc(openS.title)+'</b></p>'+checkinBadgeHtml(openS)+
+      '<div class="muted">開放時間：'+openTimeText(openS)+
+      '<br>關閉時間：'+closeTimeText(openS)+'</div>'+
+      '<div class="row" style="margin-top:8px">'+
+      '<button id="rollCopyCheckin">複製學生簽到連結</button>'+
+      '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a>'+
+      '</div></div>';
+  }
+  html+='<div class="card hero"><h2>開始一次點名</h2>'+
     '<p class="desc">標題可填課程名稱；建立後逐一標選出席、缺席、遲到、請假。簽到時間可先排程，也可建立後再手動開放。</p>'+
     '<label>課程／場次標題</label><input id="newTitle" placeholder="例：民間文學">'+
     '<div class="row"><div class="grow"><label>日期</label>'+
@@ -521,6 +556,8 @@ function renderRoll(){
       '</div>';
   });
   app.innerHTML=html;
+  var rc=document.getElementById('rollCopyCheckin');
+  if(rc)rc.onclick=function(){copyText(CHECKIN_LINK,'學生簽到表單連結已複製');};
   document.getElementById('newDate').onchange=function(){
     document.getElementById('newSem').value=semesterOf(this.value);
   };
@@ -1329,9 +1366,8 @@ function upcomingSession(){
   return best;
 }
 function renderLinks(){
-  var open=null;
-  state.sessions.forEach(function(s){if(!open&&isOpen(s))open=s;});
-  var html='<div class="card"><h3>學生簽到表單</h3>';
+  var open=openCheckinSession();
+  var html='<div class="card"><h3><span class="breathdot '+(open?'breathdot-green':'breathdot-grey')+'" aria-hidden="true"></span>學生簽到表單</h3>';
   if(open){
     html+='<p><b>'+esc(open.title)+'</b></p>'+checkinBadgeHtml(open)+
       '<div class="muted">日期：'+fmtDate(open.date)+
@@ -1360,6 +1396,7 @@ function renderLinks(){
     '<button id="copyCheckin">複製學生簽到表單連結</button>'+
     '<a class="linkbtn" href="'+CHECKIN_LINK+'" target="_blank" rel="noopener">開啟學生簽到表單</a>'+
     '<button id="linksRefresh">重新整理狀態</button></div></div>';
+  html+=purpleBreathCardHtml();
   var adminLink=location.origin+location.pathname+'#k='+encodeURIComponent(key);
   html+='<div class="card"><h3>幹部連結</h3>'+
     '<label>幹部連結（本頁，含密鑰，勿外傳、勿公開）</label>'+
