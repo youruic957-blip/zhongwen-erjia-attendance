@@ -35,8 +35,15 @@
   .statusline{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:10px}
   .statusline.open{color:var(--green)}
   .statusline.closed{color:var(--muted)}
+  .statusline.upcoming{color:var(--accent)}
+  .statusline.ended{color:var(--red)}
   .breath-dot{width:10px;height:10px;border-radius:50%;background:#9aa0a6;flex:none}
   .breath-dot.open{background:var(--green);animation:breathPulse 1.6s ease-in-out infinite}
+  .breath-dot.upcoming{background:var(--accent)}
+  .breath-dot.ended{background:var(--red)}
+  .session-block{border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:12px}
+  .session-block .block-title{font-size:13px;font-weight:700;color:var(--muted);margin-bottom:6px}
+  .session-block .block-name{font-weight:700;margin-bottom:4px}
   @keyframes breathPulse{
     0%,100%{box-shadow:0 0 0 0 rgba(46,158,79,.45);transform:scale(1)}
     50%{box-shadow:0 0 0 7px rgba(46,158,79,0);transform:scale(1.15)}}
@@ -220,11 +227,35 @@ function checkinCloseTimeText(s){
   var t=s&&(s.checkinClosedAt||s.checkinEnd);
   return t&&!isNaN(Date.parse(t))?fmtDT(t):'未設定（幹部關閉為止）';
 }
+function sessionCloseTimestamp(s){
+  var t=s&&(s.checkinClosedAt||s.checkinEnd);
+  var ts=t?Date.parse(t):NaN;
+  return isNaN(ts)?null:ts;
+}
+function closedCheckinStatus(now){
+  if(upcomingSession)return {text:'目前尚未開放簽到',cls:'upcoming'};
+  var closedAt=sessionCloseTimestamp(lastSession);
+  if(closedAt!==null&&(now==null?Date.now():now)-closedAt<=3*24*60*60*1000){
+    return {text:'簽到已經結束',cls:'ended'};
+  }
+  return {text:'目前無班會時段',cls:'closed'};
+}
+function upcomingSessionHtml(){
+  if(!upcomingSession)return '';
+  return '<div class="session-block"><div class="block-title">下次開放簽到</div>'+
+    '<div class="block-name">'+esc(upcomingSession.title)+'</div>'+
+    '<div class="muted">日期：'+fmtDate(upcomingSession.date)+
+    '<br>開放時間：'+fmtDT(upcomingSession.checkinStart)+
+    (upcomingSession.checkinEnd?'<br>關閉時間：'+fmtDT(upcomingSession.checkinEnd):'')+
+    '</div></div>';
+}
 function lastSessionHtml(){
   if(!lastSession)return '';
-  return '<div class="muted" style="margin-top:12px">上次開放簽到場次：'+esc(lastSession.title)+
-    '（'+fmtDate(lastSession.date)+'）<br>開放時間：'+checkinOpenTimeText(lastSession)+
-    '<br>關閉時間：'+checkinCloseTimeText(lastSession)+'</div>';
+  return '<div class="session-block"><div class="block-title">上次開放簽到場次</div>'+
+    '<div class="block-name">'+esc(lastSession.title)+'</div>'+
+    '<div class="muted">日期：'+fmtDate(lastSession.date)+
+    '<br>開放時間：'+checkinOpenTimeText(lastSession)+
+    '<br>關閉時間：'+checkinCloseTimeText(lastSession)+'</div></div>';
 }
 function renderCheckin(doneName){
   if(doneName){
@@ -234,10 +265,9 @@ function renderCheckin(doneName){
     return;
   }
   if(!openSession){
-    var msg=upcomingSession?
-      '下一場簽到將於 '+fmtDT(upcomingSession.checkinStart)+' 開放（'+esc(upcomingSession.title)+'），請於開放時間再重新整理。':
-      '請等幹部開啟後再重新整理。';
-    app.innerHTML='<div class="card"><div class="statusline closed"><span class="breath-dot"></span>目前未開放簽到</div>'+msg+lastSessionHtml()+
+    var status=closedCheckinStatus();
+    app.innerHTML='<div class="card"><div class="statusline '+status.cls+'"><span class="breath-dot '+status.cls+'"></span>'+status.text+'</div>'+
+      upcomingSessionHtml()+lastSessionHtml()+
       '<p class="muted">如有特殊因素需修正出缺席，請洽中文二甲班代及幹部人工處理，謝謝。</p></div>'+
       '<button class="primary" onclick="init()">重新整理</button>';
     return;
